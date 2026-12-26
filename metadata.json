@@ -1,0 +1,6 @@
+{
+  "name": "MatifHQ",
+  "description": "All-in-one digital headquarters for independent businesses, product vendors, and creative studios. A product of Matif Creative Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

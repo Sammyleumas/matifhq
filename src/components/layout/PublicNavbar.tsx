@@ -1,0 +1,105 @@
+import React, { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
+import { MatifLogoMark } from '../brand/MatifLogoMark';
+import { ThemeToggle } from '../ui/ThemeToggle';
+
+const NAV_LINKS = [
+  { label: 'Modes', href: '/#modes' },
+  { label: 'Features', href: '/#features' },
+  { label: 'Workflow', href: '/#how-it-works' },
+  { label: 'Legal', href: '/legal' },
+];
+
+export function PublicNavbar() {
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+
+  return (
+    <header className="sticky top-0 z-40 surface-glass">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-8">
+        {/* Zone 1: Single-line brand mark + wordmark */}
+        <Link
+          to="/"
+          onClick={() => setOpen(false)}
+          className="flex items-center gap-2.5 text-ink whitespace-nowrap shrink-0"
+        >
+          <MatifLogoMark size={30} />
+          <span className="text-lg font-bold tracking-tight">MatifHQ</span>
+        </Link>
+
+        {/* Zone 2: Clean single-line text links */}
+        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-ink/72">
+          {NAV_LINKS.map((link) => {
+            const isHash = link.href.startsWith('/#');
+            if (isHash) {
+              return (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  className="hover:text-ink transition-colors whitespace-nowrap shrink-0"
+                >
+                  {link.label}
+                </a>
+              );
+            }
+            const active = location.pathname.startsWith(link.href);
+            return (
+              <Link
+                key={link.label}
+                to={link.href}
+                className={`transition-colors whitespace-nowrap shrink-0 ${
+ active ? 'text-ink' : 'hover:text-ink'
+}`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Zone 3: Theme toggle + primary action */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <ThemeToggle />
+          <Link
+            to="/auth"
+            className="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            Get Started
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg bg-elevated/75 hover:bg-elevated text-ink"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+          >
+            {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile drawer */}
+      {open && (
+        <div className="md:hidden bg-surface px-5 py-5 space-y-3">
+          {NAV_LINKS.map((link) => (
+            <a
+              key={link.label}
+              href={link.href}
+              onClick={() => setOpen(false)}
+              className="block py-2 text-base font-medium text-ink/80 hover:text-ink"
+            >
+              {link.label}
+            </a>
+          ))}
+          <Link
+            to="/auth"
+            onClick={() => setOpen(false)}
+            className="block w-full text-center mt-2 py-3 rounded-lg bg-violet text-on-violet text-sm font-semibold"
+          >
+            Get Started
+          </Link>
+        </div>
+      )}
+    </header>
+  );
+}

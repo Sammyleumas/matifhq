@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --matif-canvas: #f8f4ed;
+  --matif-sidebar: #f0ebe0;
+  --matif-surface: #ffffff;
+  --matif-elevated: #ece6da;
+  --matif-ink: #151827;
+  --matif-violet: #6255cb;
+  --matif-violet-hover: #5346bc;
+  --matif-accent-text: #4d40b0;
+  --matif-paid: #158057;
+  --matif-pending: #b26e06;
+  --matif-danger: #c43b3b;
+  --matif-glass: rgba(255, 255, 255, 0.88);
+  --matif-border: rgba(21, 24, 39, 0.11);
+  --matif-border-subtle: rgba(21, 24, 39, 0.07);
+  --matif-backdrop: rgba(21, 24, 39, 0.55);
+  color-scheme: light;
+}
+
+.dark {
+  --matif-canvas: #151827;
+  --matif-sidebar: #181b2c;
+  --matif-surface: #1b1f33;
+  --matif-elevated: #222740;
+  --matif-ink: #fdf6ec;
+  --matif-violet: #6255cb;
+  --matif-violet-hover: #7366da;
+  --matif-accent-text: #9b92eb;
+  --matif-paid: #2fb380;
+  --matif-pending: #e0a33a;
+  --matif-danger: #e06363;
+  --matif-glass: rgba(27, 31, 51, 0.82);
+  --matif-border: rgba(253, 246, 236, 0.10);
+  --matif-border-subtle: rgba(253, 246, 236, 0.08);
+  --matif-backdrop: rgba(13, 16, 28, 0.84);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: var(--matif-canvas);
+  --color-sidebar: var(--matif-sidebar);
+  --color-surface: var(--matif-surface);
+  --color-elevated: var(--matif-elevated);
+  --color-ink: var(--matif-ink);
+  --color-violet: var(--matif-violet);
+  --color-violet-hover: var(--matif-violet-hover);
+  --color-accent: var(--matif-accent-text);
+  --color-paid: var(--matif-paid);
+  --color-pending: var(--matif-pending);
+  --color-danger: var(--matif-danger);
+  --color-backdrop: var(--matif-backdrop);
+  --color-on-violet: #fdf6ec;
+}
+
+@layer base {
+  html {
+    background-color: var(--matif-canvas);
+    color: var(--matif-ink);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--matif-canvas);
+    color: var(--matif-ink);
+    overflow-x: hidden;
+    letter-spacing: 0.005em;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #6255cb;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-glass {
+  background: var(--matif-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.hairline {
+  border: none;
+}
+
+.hairline-subtle {
+  border: none;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--matif-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--matif-ink) 18%, transparent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(98, 85, 203, 0.7);
+}

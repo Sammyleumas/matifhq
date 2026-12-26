@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MatifHQ | Digital Headquarters for Independent Brands</title>
+    <meta
+      name="description"
+      content="MatifHQ, a product of Matif Creative Studio. Showcase Studio Series and Collection Drops, publish public storefronts, generate invoices and crisp PNG receipts, and manage customer orders."
+    />
+    <meta property="og:title" content="MatifHQ | Digital Headquarters for Independent Brands" />
+    <meta
+      property="og:description"
+      content="Manage brand presence, products, services, smart invoices, receipts, and public storefronts in one business operating system."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      try {
+        var t = localStorage.getItem('matifhq_theme');
+        if (t === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-canvas text-ink antialiased selection:bg-[#6255CB] selection:text-[#FDF6EC]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

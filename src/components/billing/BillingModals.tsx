@@ -1,0 +1,531 @@
+import React, { useState, useEffect } from 'react';
+import { X, Plus, Trash2, Download, Share2 } from 'lucide-react';
+import type {
+  BrandProfile,
+  CustomerRecord,
+  InvoiceRecord,
+  ReceiptRecord,
+} from '../../types/matif';
+import { calculateInvoiceTotals, formatMoney } from '../../lib/currency';
+import { renderInvoiceToPng, renderReceiptToPng } from '../../lib/receiptCanvas';
+import {
+  buildWhatsAppUrl,
+  shareInvoiceMessage,
+  shareReceiptMessage,
+} from '../../lib/whatsapp';
+
+export function CreateInvoiceModal({
+  brand,
+  customers,
+  prefill,
+  onClose,
+  onCreate,
+}: {
+  brand: BrandProfile;
+  customers: CustomerRecord[];
+  prefill?: { description: string; unitPrice: number };
+  onClose: () => void;
+  onCreate: (draft: {
+    customerId?: string;
+    customerName: string;
+    customerEmail?: string;
+    customerPhone: string;
+    items: { description: string; quantity: number; unitPrice: number }[];
+    discountAmount: number;
+    deliveryFee: number;
+    taxRate: number;
+    dueDate: string;
+    notes: string;
+  }) => InvoiceRecord;
+}) {
+  const defaultDue = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
+  const [customerId, setCustomerId] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [items, setItems] = useState([
+    {
+      description: prefill?.description || '',
+      quantity: 1,
+      unitPrice: prefill?.unitPrice ?? 0,
+    },
+  ]);
+  const [discountAmount, setDiscountAmount] = useState('0');
+  const [deliveryFee, setDeliveryFee] = useState('0');
+  const [taxRate, setTaxRate] = useState(String(brand.settings.defaultTaxRate || 0));
+  const [dueDate, setDueDate] = useState(defaultDue);
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSelectCustomer = (id: string) => {
+    setCustomerId(id);
+    const match = customers.find((c) => c.id === id);
+    if (match) {
+      setCustomerName(match.name);
+      setCustomerEmail(match.email);
+      setCustomerPhone(match.whatsapp || match.phone);
+    }
+  };
+
+  const totals = calculateInvoiceTotals({
+    items: items.map((it, i) => ({ id: String(i), ...it })),
+    discountAmount: Number(discountAmount) || 0,
+    deliveryFee: Number(deliveryFee) || 0,
+    taxRate: Number(taxRate) || 0,
+    payments: [],
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customerName.trim()) {
+      setError('Customer name is required.');
+      return;
+    }
+    const cleanItems = items.filter((it) => it.description.trim());
+    if (cleanItems.length === 0) {
+      setError('Add at least one line item.');
+      return;
+    }
+    onCreate({
+      customerId: customerId || undefined,
+      customerName,
+      customerEmail,
+      customerPhone,
+      items: cleanItems,
+      discountAmount: Number(discountAmount) || 0,
+      deliveryFee: Number(deliveryFee) || 0,
+      taxRate: Number(taxRate) || 0,
+      dueDate,
+      notes,
+    });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-backdrop backdrop-blur-sm flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-surface rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-6 sm:p-7 space-y-5"
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-bold text-ink">Create Invoice</h3>
+            <p className="text-xs text-ink/55 mt-0.5">
+              Non-custodial: embeds your direct bank details ({brand.settings.bankName || 'configure in Settings'}).
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-2 text-ink/60 hover:text-ink" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {error && <p className="text-xs text-danger">{error}</p>}
+
+        {customers.length > 0 && (
+          <div>
+            <label htmlFor="inv-cust-pick" className="block text-xs font-medium text-ink/65 mb-1.5">
+              Pick existing customer (optional)
+            </label>
+            <select
+              id="inv-cust-pick"
+              value={customerId}
+              onChange={(e) => handleSelectCustomer(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+            >
+              <option value="">Manual entry</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="grid sm:grid-cols-3 gap-3">
+          <input
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            placeholder="Customer name"
+            className="px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink focus:outline-none"
+          />
+          <input
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            placeholder="WhatsApp (23480...)"
+            className="px-3.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink focus:outline-none"
+          />
+          <input
+            type="email"
+            value={customerEmail}
+            onChange={(e) => setCustomerEmail(e.target.value)}
+            placeholder="Email (optional)"
+            className="px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-ink/70">Line items</p>
+            <button
+              type="button"
+              onClick={() => setItems((prev) => [...prev, { description: '', quantity: 1, unitPrice: 0 }])}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:text-ink"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add item</span>
+            </button>
+          </div>
+
+          {items.map((item, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <input
+                value={item.description}
+                onChange={(e) =>
+                  setItems((prev) =>
+                    prev.map((row, i) => (i === idx ? { ...row, description: e.target.value } : row)),
+                  )
+                }
+                placeholder="Item or service description"
+                className="col-span-6 px-3 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+              />
+              <input
+                type="number"
+                min="1"
+                value={item.quantity}
+                onChange={(e) =>
+                  setItems((prev) =>
+                    prev.map((row, i) => (i === idx ? { ...row, quantity: Number(e.target.value) } : row)),
+                  )
+                }
+                aria-label="Quantity"
+                className="col-span-2 px-2.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+              />
+              <input
+                type="number"
+                min="0"
+                value={item.unitPrice}
+                onChange={(e) =>
+                  setItems((prev) =>
+                    prev.map((row, i) => (i === idx ? { ...row, unitPrice: Number(e.target.value) } : row)),
+                  )
+                }
+                aria-label="Unit price"
+                className="col-span-3 px-2.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+              />
+              <button
+                type="button"
+                disabled={items.length === 1}
+                onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                className="col-span-1 flex justify-center text-ink/45 hover:text-danger disabled:opacity-25"
+                aria-label="Remove line item"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] text-ink/55 mb-1">Discount</label>
+            <input
+              type="number"
+              min="0"
+              value={discountAmount}
+              onChange={(e) => setDiscountAmount(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-canvas text-sm font-mono text-ink"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-ink/55 mb-1">Delivery fee</label>
+            <input
+              type="number"
+              min="0"
+              value={deliveryFee}
+              onChange={(e) => setDeliveryFee(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-canvas text-sm font-mono text-ink"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-ink/55 mb-1">Tax %</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              value={taxRate}
+              onChange={(e) => setTaxRate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-canvas text-sm font-mono text-ink"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-ink/55 mb-1">Due date</label>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-canvas text-sm font-mono text-ink"
+            />
+          </div>
+        </div>
+
+        <input
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Optional invoice notes"
+          className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+        />
+
+        <div className="pt-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs text-ink/55">Calculated total</p>
+            <p className="font-mono text-2xl font-bold text-ink tabular-nums">
+              {formatMoney(totals.total, brand.settings.currency)}
+            </p>
+          </div>
+          <button
+            type="submit"
+            className="px-6 py-3 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-sm font-semibold"
+          >
+            Issue Invoice
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function RecordPaymentModal({
+  invoice,
+  onClose,
+  onRecord,
+}: {
+  invoice: InvoiceRecord;
+  onClose: () => void;
+  onRecord: (payload: {
+    amount: number;
+    method: string;
+    reference: string;
+    paymentDate: string;
+    notes: string;
+  }) => void;
+}) {
+  const { balanceDue } = calculateInvoiceTotals(invoice);
+  const [amount, setAmount] = useState(String(balanceDue));
+  const [method, setMethod] = useState('Bank Transfer');
+  const [reference, setReference] = useState('');
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numeric = Number(amount || 0);
+    if (numeric <= 0) return;
+    onRecord({ amount: numeric, method, reference, paymentDate, notes });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-backdrop backdrop-blur-sm flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-surface rounded-2xl w-full max-w-md p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-bold text-ink">Record Payment</h3>
+            <p className="text-xs text-ink/55 mt-0.5">
+              {invoice.invoiceNumber} · Balance due {formatMoney(balanceDue, invoice.currency)}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-2 text-ink/60 hover:text-ink">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-xs text-ink/62 bg-canvas rounded-lg p-3 leading-relaxed">
+          Confirming this payment records that you received the funds directly. It does not perform automated bank verification via MatifHQ.
+        </p>
+
+        <div>
+          <label className="block text-xs text-ink/65 mb-1">Amount received ({invoice.currency})</label>
+          <input
+            type="number"
+            min="1"
+            step="0.01"
+            required
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-ink/65 mb-1">Method</label>
+            <select
+              value={method}
+              onChange={(e) => setMethod(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+            >
+              <option>Bank Transfer</option>
+              <option>POS / Card (Vendor)</option>
+              <option>Cash</option>
+              <option>International Wire</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-ink/65 mb-1">Payment date</label>
+            <input
+              type="date"
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+            />
+          </div>
+        </div>
+
+        <input
+          value={reference}
+          onChange={(e) => setReference(e.target.value)}
+          placeholder="Bank transfer reference (optional)"
+          className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+        />
+
+        <input
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Confirmation notes (optional)"
+          className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+        />
+
+        <button
+          type="submit"
+          className="w-full py-3 rounded-lg bg-[#2FB380] hover:bg-[#38c48d] text-[#151827] text-sm font-bold"
+        >
+          Confirm Payment & Issue Receipt
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function DocumentExportModal({
+  brand,
+  invoice,
+  receipt,
+  onClose,
+}: {
+  brand: BrandProfile;
+  invoice?: InvoiceRecord | null;
+  receipt?: ReceiptRecord | null;
+  onClose: () => void;
+}) {
+  const [pngUrl, setPngUrl] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const run = async () => {
+      const url = receipt
+        ? await renderReceiptToPng(receipt, brand)
+        : invoice
+          ? await renderInvoiceToPng(invoice, brand)
+          : '';
+      if (active) {
+        setPngUrl(url);
+        setLoading(false);
+      }
+    };
+    run();
+    return () => {
+      active = false;
+    };
+  }, [brand, invoice, receipt]);
+
+  const title = receipt
+    ? `Receipt ${receipt.receiptNumber}`
+    : invoice
+      ? `Invoice ${invoice.invoiceNumber}`
+      : 'Document';
+
+  const fileName = `${(receipt?.receiptNumber || invoice?.invoiceNumber || 'matifhq').replace(/[^a-zA-Z0-9-_]/g, '_')}.png`;
+
+  const handleDownload = () => {
+    if (!pngUrl) return;
+    const link = document.createElement('a');
+    link.href = pngUrl;
+    link.download = fileName;
+    link.click();
+  };
+
+  const handleWhatsAppShare = async () => {
+    const phone = receipt?.customerPhone || invoice?.customerPhone || '';
+    const msg = receipt
+      ? shareReceiptMessage(brand, receipt)
+      : invoice
+        ? shareInvoiceMessage(brand, invoice)
+        : '';
+
+    try {
+      if (pngUrl) {
+        const res = await fetch(pngUrl);
+        const blob = await res.blob();
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title, text: msg });
+          return;
+        }
+      }
+    } catch {
+      // Fallback to download + wa.me link
+    }
+    handleDownload();
+    window.open(buildWhatsAppUrl(phone, msg), '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-backdrop backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-ink">{title}</h3>
+          <button type="button" onClick={onClose} className="p-2 text-ink/60 hover:text-ink" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="rounded-xl overflow-hidden bg-canvas min-h-[300px] flex items-center justify-center">
+          {loading ? (
+            <p className="text-xs text-ink/50">Rendering crisp 1080px PNG…</p>
+          ) : (
+            <img src={pngUrl} alt={title} className="w-full h-auto block" />
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleWhatsAppShare}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-[#2FB380] text-[#151827] font-bold text-xs disabled:opacity-50"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share WhatsApp</span>
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleDownload}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-violet text-on-violet font-semibold text-xs disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download PNG</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
