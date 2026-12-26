@@ -39,6 +39,12 @@ import {
   getPublicStorefrontUrl,
   shareStorefrontMessage,
 } from '../lib/whatsapp';
+import {
+  VENDOR_ACCENT_PRESETS,
+  compressLogoFile,
+  formatPricingDisplay,
+  getBusinessTerminology,
+} from '../lib/terminology';
 import { VENDOR_POLICY_FIELDS } from '../data/legalDocuments';
 import { MATIF_IMAGES } from '../data/seedData';
 import {
@@ -73,18 +79,27 @@ const NAV_ITEMS: { id: DashModule; label: string; icon: typeof LayoutDashboard }
   { id: 'settings', label: 'Brand Settings', icon: Settings },
 ];
 
-export function DashboardPage() {
+export function DashboardPage({
+  initialTab = 'overview',
+  openNewInvoice = false,
+}: {
+  initialTab?: DashModule;
+  openNewInvoice?: boolean;
+}) {
   const {
     workspace,
     isSupabaseReady,
     authUser,
     signOutAll,
+    clearWorkspace,
+    resetDemoWorkspace,
     updateBrand,
     updateBrandSettings,
     updateBrandPolicies,
     addStudioProject,
     deleteStudioProject,
     addCollection,
+    updateCollection,
     deleteCollection,
     addProductToCollection,
     deleteProductFromCollection,
@@ -98,14 +113,14 @@ export function DashboardPage() {
   } = useWorkspace();
 
   const navigate = useNavigate();
-  const [active, setActive] = useState<DashModule>('overview');
+  const [active, setActive] = useState<DashModule>(initialTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Modals state
   const [showNewStudio, setShowNewStudio] = useState(false);
   const [viewingProject, setViewingProject] = useState<StudioProject | null>(null);
-  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(openNewInvoice);
   const [invoicePrefill, setInvoicePrefill] = useState<{ description: string; unitPrice: number } | undefined>();
   const [recordingInvoice, setRecordingInvoice] = useState<InvoiceRecord | null>(null);
   const [exportTarget, setExportTarget] = useState<{
@@ -126,6 +141,7 @@ export function DashboardPage() {
   );
   const [prodTitle, setProdTitle] = useState('');
   const [prodPrice, setProdPrice] = useState('');
+  const [prodPricingMode, setProdPricingMode] = useState<'fixed' | 'starting_from' | 'quote'>('fixed');
   const [prodDesc, setProdDesc] = useState('');
   const [prodImage, setProdImage] = useState('');
 
@@ -137,6 +153,7 @@ export function DashboardPage() {
 
   const { brand } = workspace;
   const currency = brand.settings.currency;
+  const terms = getBusinessTerminology(brand.mode);
 
   // Real calculated KPIs
   const metrics = useMemo(() => {
@@ -185,15 +202,16 @@ export function DashboardPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      updateBrand({ logoUrl: String(reader.result || '') });
-      notify('Brand logo updated');
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressLogoFile(file, 300);
+      updateBrand({ logoUrl: compressed });
+      notify('Brand logo updated & optimized');
+    } catch {
+      notify('Could not process that image file', 'warning');
+    }
   };
 
   const handleCreateCollection = (e: React.FormEvent) => {
@@ -218,7 +236,8 @@ export function DashboardPage() {
     addProductToCollection(targetCol, {
       title: prodTitle.trim(),
       description: prodDesc.trim() || 'Available for direct WhatsApp ordering.',
-      price: Number(prodPrice || 0),
+      price: prodPricingMode === 'quote' ? 0 : Number(prodPrice || 0),
+      pricingMode: prodPricingMode,
       imageUrl: prodImage || MATIF_IMAGES.collectionDrop,
       inStock: true,
     });
@@ -286,7 +305,12 @@ export function DashboardPage() {
 
         <div className="p-4 space-y-3">
           <div className="flex items-center gap-2.5">
-            <BrandAvatar name={brand.brandName} logoUrl={brand.logoUrl} size={34} />
+            <BrandAvatar
+              name={brand.brandName}
+              logoUrl={brand.logoUrl}
+              accentColor={brand.accentColor}
+              size={34}
+            />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-ink truncate">{brand.brandName}</p>
               <p className="text-[11px] text-ink/48 truncate">{brand.mode}</p>
@@ -359,9 +383,12 @@ export function DashboardPage() {
             >
               <Menu className="w-4 h-4" />
             </button>
+            <div className="lg:hidden shrink-0">
+              <MatifLogoMark size={28} />
+            </div>
             <div className="min-w-0">
               <p className="text-xs text-ink/50 truncate">
-                {brand.brandName} · {currentNavLabel}
+                Hi, {brand.brandName}
               </p>
               <h1 className="text-base sm:text-lg font-bold text-ink truncate">
                 {currentNavLabel}
@@ -369,14 +396,23 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setActive('settings')}
+              className="p-2 rounded-lg bg-elevated/75 hover:bg-elevated text-ink"
+              aria-label="Brand settings"
+              title="Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
             <Link
-              to={`/${brand.slug}`}
+              to={`/store/${brand.slug}`}
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-elevated/75 hover:bg-elevated text-xs font-semibold text-ink whitespace-nowrap"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>View Storefront</span>
+              <span>Storefront</span>
             </Link>
             <button
               type="button"
@@ -387,7 +423,7 @@ export function DashboardPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-xs font-semibold whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>New Invoice</span>
+              <span>New {terms.invoiceShort}</span>
             </button>
           </div>
         </header>
@@ -408,7 +444,7 @@ export function DashboardPage() {
           </div>
         )}
 
-        <main className="flex-1 p-5 sm:p-8 max-w-6xl w-full mx-auto space-y-8">
+        <main className="flex-1 p-5 sm:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto space-y-8">
           {/* ============== 1. OVERVIEW ============== */}
           {active === 'overview' && (
             <div className="space-y-8">
@@ -447,7 +483,12 @@ export function DashboardPage() {
                     </button>
                   </div>
                   {workspace.invoices.length === 0 ? (
-                    <p className="text-sm text-ink/55 py-6">No invoices issued yet.</p>
+                    <div className="rounded-xl bg-canvas p-8 text-center space-y-3">
+                      <p className="text-sm font-medium text-ink">No invoices yet.</p>
+                      <p className="text-xs text-ink/55">
+                        Tap &ldquo;+ New {terms.invoiceShort}&rdquo; to bill your first client.
+                      </p>
+                    </div>
                   ) : (
                     <div className="">
                       {workspace.invoices.slice(0, 5).map((inv) => {
@@ -548,11 +589,11 @@ export function DashboardPage() {
 
               {workspace.studioProjects.length === 0 ? (
                 <div className="rounded-2xl bg-surface p-12 text-center space-y-3">
-                  <p className="font-semibold">No Studio Series projects yet</p>
-                  <p className="text-sm text-ink/58">Create a multi-slide showcase to share with clients.</p>
+                  <p className="font-semibold">Your {terms.showcaseTitle.toLowerCase()} is empty</p>
+                  <p className="text-sm text-ink/58">{terms.emptyShowcasePrompt}</p>
                 </div>
               ) : (
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
                   {workspace.studioProjects.map((proj) => (
                     <article
                       key={proj.id}
@@ -561,18 +602,19 @@ export function DashboardPage() {
                       <button
                         type="button"
                         onClick={() => setViewingProject(proj)}
-                        className="aspect-[4/3] bg-elevated overflow-hidden text-left"
+                        className="w-full bg-elevated overflow-hidden text-left flex justify-center"
                       >
                         <SafeImage
                           src={proj.images[0]?.url || MATIF_IMAGES.studioSeries}
                           alt={proj.title}
-                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-500"
+                          className="max-w-full h-auto block hover:scale-[1.02] transition-transform duration-500"
                         />
                       </button>
                       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                         <div>
                           <p className="text-xs text-accent">
-                            {proj.category} · {proj.images.length} slides
+                            {proj.category} · {proj.images.length}{' '}
+                            {proj.images.length === 1 ? 'image' : 'images'}
                           </p>
                           <h3 className="text-base font-bold mt-1">{proj.title}</h3>
                           <p className="font-mono text-sm text-ink/75 mt-1 tabular-nums">
@@ -621,7 +663,11 @@ export function DashboardPage() {
                 <div>
                   <h2 className="text-xl font-bold">Collection Drops</h2>
                   <p className="text-sm text-ink/60 mt-1">
-                    Curated product launches ready for storefront display and WhatsApp ordering.
+                    Curated product launches shown on your storefront and automatically listed on the{' '}
+                    <Link to="/marketplace" className="text-accent hover:text-ink font-semibold">
+                      MatifHQ Marketplace
+                    </Link>
+                    .
                   </p>
                 </div>
                 <button
@@ -693,14 +739,24 @@ export function DashboardPage() {
                       required
                       className="px-3 py-2.5 rounded-lg bg-canvas text-sm text-ink"
                     />
+                    <select
+                      value={prodPricingMode}
+                      onChange={(e) => setProdPricingMode(e.target.value as 'fixed' | 'starting_from' | 'quote')}
+                      className="px-3 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+                    >
+                      <option value="fixed">Fixed Price</option>
+                      <option value="starting_from">Starting From</option>
+                      <option value="quote">Request a Quote</option>
+                    </select>
                     <input
                       type="number"
                       min="0"
+                      disabled={prodPricingMode === 'quote'}
                       value={prodPrice}
                       onChange={(e) => setProdPrice(e.target.value)}
-                      placeholder={`Price (${currency})`}
-                      required
-                      className="px-3 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+                      placeholder={prodPricingMode === 'quote' ? 'Custom quote' : `Price (${currency})`}
+                      required={prodPricingMode !== 'quote'}
+                      className="px-3 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink disabled:opacity-50"
                     />
                     <label className="px-3 py-2.5 rounded-lg text-xs text-ink/78 flex items-center justify-center gap-1.5 cursor-pointer bg-elevated/75">
                       <Upload className="w-3.5 h-3.5 text-accent" />
@@ -741,20 +797,46 @@ export function DashboardPage() {
                       Delete collection
                     </button>
                   </div>
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
                     {col.products.map((p) => (
                       <article
                         key={p.id}
                         className="rounded-2xl overflow-hidden bg-surface flex flex-col"
                       >
-                        <div className="aspect-[4/3] bg-elevated">
-                          <SafeImage src={p.imageUrl} alt={p.title} className="w-full h-full object-cover" />
+                        <div className="w-full bg-elevated flex justify-center">
+                          <SafeImage src={p.imageUrl} alt={p.title} className="max-w-full h-auto block" />
                         </div>
                         <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                           <div>
-                            <h4 className="font-bold text-sm">{p.title}</h4>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <h4 className="font-bold text-sm truncate">{p.title}</h4>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextProducts = col.products.map((item) =>
+                                    item.id === p.id ? { ...item, inStock: !item.inStock } : item,
+                                  );
+                                  updateCollection(col.id, { products: nextProducts });
+                                  notify(
+                                    !p.inStock
+                                      ? `${p.title} restocked & live on Marketplace`
+                                      : `${p.title} marked out of stock`,
+                                    'neutral',
+                                  );
+                                }}
+                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 transition-colors ${
+                                  p.inStock
+                                    ? 'bg-paid/15 text-paid'
+                                    : 'bg-canvas text-ink/50'
+                                }`}
+                              >
+                                {p.inStock ? 'In stock' : 'Out of stock'}
+                              </button>
+                            </div>
                             <p className="font-mono text-sm text-accent mt-1 tabular-nums">
-                              {formatMoney(p.price, currency)}
+                              {formatPricingDisplay(p.price, p.pricingMode || 'fixed', (amt) =>
+                                formatMoney(amt, currency),
+                              )}
                             </p>
                             <p className="text-xs text-ink/60 mt-1.5">{p.description}</p>
                           </div>
@@ -845,13 +927,23 @@ export function DashboardPage() {
                     <span>Share on WhatsApp</span>
                   </a>
                   <Link
-                    to={`/${brand.slug}`}
+                    to={`/store/${brand.slug}`}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-violet text-on-violet text-sm font-semibold"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>Open Live Storefront</span>
                   </Link>
+                  <Link
+                    to="/marketplace"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-elevated/75 hover:bg-elevated text-ink text-sm font-semibold"
+                  >
+                    <Store className="w-4 h-4 text-accent" />
+                    <span>View Marketplace</span>
+                  </Link>
                 </div>
+                <p className="text-xs text-ink/55">
+                  When published, all in-stock items from your storefront automatically appear in the public MatifHQ Marketplace for buyers to discover and order.
+                </p>
               </div>
             </div>
           )}
@@ -1124,13 +1216,79 @@ export function DashboardPage() {
               <div className="rounded-2xl bg-surface p-6 sm:p-8 space-y-5">
                 <h2 className="text-xl font-bold">Brand Identity & Bank Details</h2>
 
-                <div className="flex items-center gap-4">
-                  <BrandAvatar name={brand.brandName} logoUrl={brand.logoUrl} size={58} />
-                  <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-elevated/75 hover:bg-elevated text-xs font-semibold cursor-pointer">
-                    <Upload className="w-4 h-4 text-accent" />
-                    <span>Upload logo</span>
-                    <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
-                  </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <BrandAvatar
+                    name={brand.brandName}
+                    logoUrl={brand.logoUrl}
+                    accentColor={brand.accentColor}
+                    size={58}
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-elevated/75 hover:bg-elevated text-xs font-semibold cursor-pointer">
+                      <Upload className="w-4 h-4 text-accent" />
+                      <span>{brand.logoUrl ? 'Replace logo' : 'Upload logo'}</span>
+                      <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                    </label>
+                    {brand.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateBrand({ logoUrl: '' });
+                          notify('Logo removed (using initials)', 'neutral');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-canvas text-xs text-ink/70 hover:text-danger"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Remove Logo (Use Initials)</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs text-ink/65 mb-2">
+                    Brand Accent Color (Public Storefront &amp; Invoices only)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {VENDOR_ACCENT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.hex}
+                        type="button"
+                        onClick={() => updateBrand({ accentColor: preset.hex })}
+                        aria-label={preset.name}
+                        title={preset.name}
+                        className={`w-8 h-8 rounded-full transition-transform ${
+                          (brand.accentColor || '#6255CB').toLowerCase() === preset.hex.toLowerCase()
+                            ? 'scale-110 ring-2 ring-offset-2 ring-offset-surface ring-ink/50'
+                            : 'opacity-80 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                    ))}
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-canvas text-xs font-mono text-ink/75 cursor-pointer">
+                      <span>Custom</span>
+                      <input
+                        type="color"
+                        value={brand.accentColor || '#6255CB'}
+                        onChange={(e) => updateBrand({ accentColor: e.target.value })}
+                        className="w-5 h-5 rounded cursor-pointer bg-transparent"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-canvas p-3.5">
+                  <span className="font-mono text-xs text-ink/68 truncate">
+                    matifhq.com/store/{brand.slug}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyStorefrontLink}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-elevated text-xs font-semibold text-ink shrink-0"
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-paid" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedLink ? 'Copied' : 'Copy My Storefront Link'}</span>
+                  </button>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
@@ -1247,10 +1405,104 @@ export function DashboardPage() {
                   Save Settings
                 </button>
               </div>
+
+              {/* Account Actions */}
+              <div className="rounded-2xl bg-surface p-6 sm:p-8 space-y-4">
+                <div>
+                  <h2 className="text-lg font-bold">Account Actions</h2>
+                  <p className="text-xs text-ink/58 mt-1">
+                    Reset your local workspace to fresh empty state or restore sample demo data anytime.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={clearWorkspace}
+                    className="px-4 py-2.5 rounded-lg bg-elevated hover:bg-elevated/80 text-ink text-xs font-semibold"
+                  >
+                    Clear Demo Data / Reset Workspace
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetDemoWorkspace}
+                    className="px-4 py-2.5 rounded-lg bg-canvas hover:bg-elevated text-ink/80 text-xs font-semibold"
+                  >
+                    Load Demo Data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOutAll();
+                      navigate('/auth');
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-danger/15 hover:bg-danger/25 text-danger text-xs font-semibold"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Log Out</span>
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </main>
       </div>
+
+      {/* Mobile 5-Tab Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 surface-glass grid grid-cols-5 items-center px-1"
+      >
+        <button
+          type="button"
+          onClick={() => setActive('overview')}
+          className={`flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-medium ${
+            active === 'overview' ? 'text-accent' : 'text-ink/58'
+          }`}
+        >
+          <LayoutDashboard className="w-4 h-4" />
+          <span>Home</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActive('studio')}
+          className={`flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-medium ${
+            active === 'studio' || active === 'drops' ? 'text-accent' : 'text-ink/58'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>{terms.mobileShowcaseLabel}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setInvoicePrefill(undefined);
+            setShowInvoiceModal(true);
+          }}
+          className="flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-semibold text-on-violet"
+        >
+          <span className="w-9 h-9 rounded-full bg-violet flex items-center justify-center -mt-4 shadow-sm">
+            <Plus className="w-4 h-4" />
+          </span>
+          <span className="text-ink/75">+ Invoice</span>
+        </button>
+        <Link
+          to={`/store/${brand.slug}`}
+          className="flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-medium text-ink/58"
+        >
+          <Store className="w-4 h-4" />
+          <span>Storefront</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setActive('settings')}
+          className={`flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-medium ${
+            active === 'settings' ? 'text-accent' : 'text-ink/58'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+          <span>Settings</span>
+        </button>
+      </nav>
 
       {/* Modals */}
       {showNewStudio && (
@@ -1271,6 +1523,8 @@ export function DashboardPage() {
         <CreateInvoiceModal
           brand={brand}
           customers={workspace.customers}
+          studioProjects={workspace.studioProjects}
+          collections={workspace.collections}
           prefill={invoicePrefill}
           onClose={() => setShowInvoiceModal(false)}
           onCreate={(draft) => {
@@ -1297,6 +1551,7 @@ export function DashboardPage() {
           invoice={exportTarget.invoice}
           receipt={exportTarget.receipt}
           onClose={() => setExportTarget(null)}
+          onNotify={notify}
         />
       )}
     </div>

@@ -2,6 +2,8 @@ export type BusinessMode = 'Product Vendor' | 'Service Provider' | 'Hybrid Brand
 
 export type CurrencyCode = 'NGN' | 'USD' | 'GBP';
 
+export type PricingMode = 'fixed' | 'starting_from' | 'quote';
+
 export type InvoiceStatus =
   | 'Draft'
   | 'Issued'
@@ -45,6 +47,7 @@ export interface BrandProfile {
   location: string;
   mode: BusinessMode;
   logoUrl: string;
+  accentColor?: string;
   isPublished: boolean;
   isSuspended?: boolean;
   invoiceSeq: number;
@@ -59,6 +62,7 @@ export interface StudioProject {
   category: string;
   description: string;
   startingPrice: number;
+  pricingMode?: PricingMode;
   images: { id: string; url: string; caption?: string }[];
   isPublished: boolean;
   createdAt: string;
@@ -67,8 +71,10 @@ export interface StudioProject {
 export interface CollectionProduct {
   id: string;
   title: string;
+  category?: string;
   description: string;
   price: number;
+  pricingMode?: PricingMode;
   imageUrl: string;
   inStock: boolean;
 }
@@ -125,6 +131,8 @@ export interface InvoiceRecord {
   discountAmount: number;
   deliveryFee: number;
   taxRate: number;
+  depositPercent?: number;
+  depositAmount?: number;
   issueDate: string;
   dueDate: string;
   status: InvoiceStatus;

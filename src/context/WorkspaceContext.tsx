@@ -16,6 +16,7 @@ import type {
 import { DEMO_WORKSPACE } from '../data/seedData';
 import { calculateInvoiceTotals, formatMoney, slugifyBrand } from '../lib/currency';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { syncWorkspaceToMarketplace } from '../lib/marketplace';
 
 const STORAGE_KEY = 'matifhq_workspace_v2';
 
@@ -39,12 +40,15 @@ interface WorkspaceContextValue {
   // Workspace data
   workspace: WorkspaceState;
   resetDemoWorkspace: () => void;
+  clearWorkspace: () => void;
 
   // Brand actions
   completeOnboarding: (payload: {
     brandName: string;
+    slug?: string;
     description: string;
     logoUrl: string;
+    accentColor?: string;
     mode: BrandProfile['mode'];
     currency: BrandProfile['settings']['currency'];
     bankName: string;
@@ -82,6 +86,7 @@ interface WorkspaceContextValue {
     discountAmount: number;
     deliveryFee: number;
     taxRate: number;
+    depositPercent?: number;
     dueDate: string;
     notes: string;
     status?: InvoiceStatus;
@@ -199,10 +204,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Persist workspace safely
+  // Persist workspace safely & keep public Marketplace registry synchronized
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+      syncWorkspaceToMarketplace(workspace);
     } catch {
       // Storage quota exceeded — do not crash UI
     }
@@ -236,6 +242,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     notify('Demo workspace restored');
   }, [notify]);
 
+  const clearWorkspace = useCallback(() => {
+    setWorkspace((prev) => ({
+      ...prev,
+      brand: {
+        ...prev.brand,
+        invoiceSeq: 1,
+        receiptSeq: 1,
+      },
+      studioProjects: [],
+      collections: [],
+      customers: [],
+      invoices: [],
+      receipts: [],
+      activities: [appendActivity('Workspace cleared', 'Reset to fresh empty state')],
+    }));
+    notify('Workspace reset to fresh empty state', 'neutral');
+  }, [notify]);
+
   const signOutAll = useCallback(async () => {
     if (supabase) {
       await supabase.auth.signOut();
@@ -255,8 +279,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const completeOnboarding = useCallback(
     (payload: {
       brandName: string;
+      slug?: string;
       description: string;
       logoUrl: string;
+      accentColor?: string;
       mode: BrandProfile['mode'];
       currency: BrandProfile['settings']['currency'];
       bankName: string;
@@ -265,7 +291,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       whatsapp: string;
     }) => {
       const name = payload.brandName.trim() || 'New Brand Studio';
-      const slug = slugifyBrand(name);
+      const slug = slugifyBrand(payload.slug?.trim() || name);
       setWorkspace({
         brand: {
           id: `ws_${Date.now()}`,
@@ -279,6 +305,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           location: 'Lagos, Nigeria',
           mode: payload.mode,
           logoUrl: payload.logoUrl,
+          accentColor: payload.accentColor || '#6255CB',
           isPublished: true,
           invoiceSeq: 1,
           receiptSeq: 1,
@@ -486,6 +513,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       discountAmount: number;
       deliveryFee: number;
       taxRate: number;
+      depositPercent?: number;
       dueDate: string;
       notes: string;
       status?: InvoiceStatus;
@@ -512,6 +540,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           discountAmount: Number(draft.discountAmount) || 0,
           deliveryFee: Number(draft.deliveryFee) || 0,
           taxRate: Number(draft.taxRate) || 0,
+          depositPercent: draft.depositPercent,
           issueDate: todayIso(),
           dueDate: draft.dueDate || plusDaysIso(7),
           status: draft.status || 'Issued',
@@ -667,6 +696,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         signOutAll,
         workspace,
         resetDemoWorkspace,
+        clearWorkspace,
         completeOnboarding,
         updateBrand,
         updateBrandSettings,

@@ -23,6 +23,7 @@ export const DEMO_WORKSPACE: WorkspaceState = {
     location: 'Lagos & Ibadan, Nigeria',
     mode: 'Hybrid Brand',
     logoUrl: '',
+    accentColor: '#6255CB',
     isPublished: true,
     invoiceSeq: 45,
     receiptSeq: 19,

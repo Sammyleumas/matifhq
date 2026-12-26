@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MatifLogoMark } from '../brand/MatifLogoMark';
+import { BrandLogoWithWordmark } from '../brand/MatifLogoMark';
 
 export function PublicFooter() {
   const [clicks, setClicks] = useState(0);
@@ -11,7 +11,7 @@ export function PublicFooter() {
     setClicks(next);
     if (next >= 3) {
       setClicks(0);
-      navigate('/founder');
+      navigate('/founder-hq');
     }
   };
 
@@ -19,9 +19,8 @@ export function PublicFooter() {
     <footer className="bg-canvas text-ink">
       <div className="max-w-7xl mx-auto px-5 sm:px-8 py-16 grid sm:grid-cols-2 lg:grid-cols-4 gap-10">
         <div className="space-y-4">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-ink">
-            <MatifLogoMark size={30} />
-            <span className="text-lg font-bold tracking-tight">MatifHQ</span>
+          <Link to="/" className="inline-flex items-center">
+            <BrandLogoWithWordmark size={36} showSubtitle />
           </Link>
           <p className="text-sm text-ink/62 leading-relaxed max-w-xs">
             An all-in-one digital headquarters for independent businesses, product vendors, and creative studios.
@@ -32,17 +31,22 @@ export function PublicFooter() {
           <h4 className="text-sm font-semibold text-ink mb-4">Platform</h4>
           <ul className="space-y-2.5 text-sm text-ink/62">
             <li>
+              <Link to="/marketplace" className="hover:text-ink transition-colors">
+                Marketplace
+              </Link>
+            </li>
+            <li>
               <a href="/#modes" className="hover:text-ink transition-colors">
                 Business Modes
               </a>
             </li>
             <li>
               <a href="/#features" className="hover:text-ink transition-colors">
-                Studio Series & Drops
+                Studio Series &amp; Drops
               </a>
             </li>
             <li>
-              <Link to="/matifcreative" className="hover:text-ink transition-colors">
+              <Link to="/store/matifcreative" className="hover:text-ink transition-colors">
                 Sample Storefront
               </Link>
             </li>

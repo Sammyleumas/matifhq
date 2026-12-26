@@ -339,7 +339,7 @@ export function LandingPage() {
               </div>
               <RevealBlock delay={0.1}>
                 <Link
-                  to="/matifcreative"
+                  to="/store/matifcreative"
                   className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-accent transition-colors whitespace-nowrap shrink-0"
                 >
                   <span>Inspect live storefront</span>
@@ -473,14 +473,14 @@ export function LandingPage() {
               </p>
               <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
                 <Link
-                  to="/auth"
+                  to="/auth?mode=signup"
                   className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-sm font-semibold transition-colors whitespace-nowrap"
                 >
                   <span>Create Your Account</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
-                  to="/matifcreative"
+                  to="/store/matifcreative"
                   className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg bg-elevated/75 hover:bg-elevated text-ink text-sm font-semibold transition-colors whitespace-nowrap"
                 >
                   <span>View Sample Storefront</span>
@@ -565,7 +565,7 @@ function FeaturePreviewPanel({ feature }: { feature: FeatureKey }) {
             </div>
             <div>
               <p className="text-sm font-bold text-ink">Matif Creative Studio</p>
-              <p className="font-mono text-xs text-ink/50">matifhq.com/matifcreative</p>
+              <p className="font-mono text-xs text-ink/50">matifhq.com/store/matifcreative</p>
             </div>
           </div>
           <span className="text-xs text-ink/60">Hybrid Brand</span>

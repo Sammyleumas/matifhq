@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { ThemeProvider } from './context/ThemeContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
@@ -11,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { PublicStorefrontPage } from './pages/PublicStorefrontPage';
 import { LegalCentrePage } from './pages/LegalCentrePage';
 import { FounderPortalPage } from './pages/FounderPortalPage';
+import { MarketplacePage } from './pages/MarketplacePage';
 
 function AppShell() {
   const navigate = useNavigate();
@@ -20,7 +21,7 @@ function AppShell() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        navigate('/founder');
+        navigate('/founder-hq');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -33,10 +34,18 @@ function AppShell() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/dashboard" element={<DashboardPage initialTab="overview" />} />
+        <Route path="/showcase" element={<DashboardPage initialTab="studio" />} />
+        <Route path="/invoices/new" element={<DashboardPage initialTab="invoices" openNewInvoice />} />
+        <Route path="/settings" element={<DashboardPage initialTab="settings" />} />
+        <Route path="/marketplace" element={<MarketplacePage />} />
+        <Route path="/store/preview" element={<PublicStorefrontPage />} />
+        <Route path="/store/:slug" element={<PublicStorefrontPage />} />
         <Route path="/legal" element={<LegalCentrePage />} />
         <Route path="/legal/:slug" element={<LegalCentrePage />} />
-        <Route path="/founder" element={<FounderPortalPage />} />
+        <Route path="/founder-hq" element={<FounderPortalPage />} />
+        <Route path="/admin" element={<Navigate to="/founder-hq" replace />} />
+        <Route path="/founder" element={<Navigate to="/founder-hq" replace />} />
         <Route path="/:slug" element={<PublicStorefrontPage />} />
       </Routes>
       {toast && (

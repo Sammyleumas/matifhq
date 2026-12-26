@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ArrowLeft, ArrowRight, MessageCircle, ChevronUp, ChevronDown, Upload } from 'lucide-react';
+import { X, MessageCircle, ChevronUp, ChevronDown, Upload } from 'lucide-react';
 import type { BrandProfile, StudioProject } from '../../types/matif';
 import { formatMoney } from '../../lib/currency';
 import { buildWhatsAppUrl, shareOrderMessage } from '../../lib/whatsapp';
@@ -17,75 +17,54 @@ export function StudioSeriesViewerModal({
   onClose: () => void;
   onBill?: (project: StudioProject) => void;
 }) {
-  const [slideIdx, setSlideIdx] = useState(0);
-  const slides = project.images.length ? project.images : [{ id: 'fallback', url: MATIF_IMAGES.studioSeries, caption: '' }];
-  const current = slides[Math.min(slideIdx, slides.length - 1)];
+  const images = project.images.length
+    ? project.images
+    : [{ id: 'fallback', url: MATIF_IMAGES.studioSeries, caption: '' }];
 
   return (
     <div className="fixed inset-0 z-50 bg-backdrop backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
-        <div className="sticky top-0 bg-surface/95 backdrop-blur px-6 py-4 flex items-center justify-between gap-4">
+        <div className="sticky top-0 z-10 bg-surface/95 backdrop-blur px-6 py-4 flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs text-accent">{project.category} · Slide {slideIdx + 1} of {slides.length}</p>
+            <p className="text-xs text-accent">
+              {project.category} · {images.length} {images.length === 1 ? 'image' : 'images'} · Scroll down
+            </p>
             <h3 className="text-lg font-bold text-ink truncate">{project.title}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg bg-elevated/75 hover:bg-elevated flex items-center justify-center text-ink/75 hover:text-ink"
+            className="w-9 h-9 rounded-lg bg-elevated/75 hover:bg-elevated flex items-center justify-center text-ink/75 hover:text-ink shrink-0"
             aria-label="Close viewer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
-          <div className="relative aspect-[16/10] rounded-xl overflow-hidden bg-canvas">
-            <SafeImage src={current.url} alt={current.caption || project.title} className="w-full h-full object-cover" loading="eager" />
-            {slides.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSlideIdx((i) => (i === 0 ? slides.length - 1 : i - 1))}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#151827]/80 text-[#FDF6EC] flex items-center justify-center hover:bg-canvas"
-                  aria-label="Previous slide"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideIdx((i) => (i + 1) % slides.length)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#151827]/80 text-[#FDF6EC] flex items-center justify-center hover:bg-canvas"
-                  aria-label="Next slide"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </>
-            )}
-          </div>
-
-          {current.caption && (
-            <p className="text-xs text-ink/62">{current.caption}</p>
-          )}
-
-          {slides.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {slides.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSlideIdx(i)}
-                  className={`w-20 h-14 rounded-lg overflow-hidden shrink-0 transition-colors ${
- i === slideIdx ? '' : 'opacity-60 hover:opacity-100'
-}`}
-                >
-                  <SafeImage src={s.url} alt={`Slide ${i + 1}`} className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
-
+        <div className="p-6 space-y-6">
           <p className="text-sm text-ink/72 leading-relaxed">{project.description}</p>
+
+          {/* Vertical scroll-down gallery preserving each uploaded image's exact natural size & ratio */}
+          <div className="flex flex-col gap-5">
+            {images.map((img, i) => (
+              <figure
+                key={img.id}
+                className="rounded-xl overflow-hidden bg-canvas flex flex-col items-center"
+              >
+                <SafeImage
+                  src={img.url}
+                  alt={img.caption || `${project.title} image ${i + 1}`}
+                  className="max-w-full h-auto block"
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                />
+                {img.caption && (
+                  <figcaption className="w-full px-4 py-3 text-xs text-ink/65 leading-relaxed">
+                    {img.caption}
+                  </figcaption>
+                )}
+              </figure>
+            ))}
+          </div>
 
           <div className="pt-4 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -140,6 +119,7 @@ export function NewStudioProjectModal({
   const [category, setCategory] = useState('Brand Design');
   const [description, setDescription] = useState('');
   const [startingPrice, setStartingPrice] = useState('');
+  const [pricingMode, setPricingMode] = useState<'fixed' | 'starting_from' | 'quote'>('starting_from');
   const [images, setImages] = useState<{ id: string; url: string; caption: string }[]>([]);
   const [error, setError] = useState('');
 
@@ -178,7 +158,8 @@ export function NewStudioProjectModal({
       title: title.trim(),
       category: category.trim() || 'Brand Showcase',
       description: description.trim() || 'Creative showcase published on MatifHQ.',
-      startingPrice: Number(startingPrice || 0),
+      startingPrice: pricingMode === 'quote' ? 0 : Number(startingPrice || 0),
+      pricingMode,
       images: finalSlides,
       isPublished: true,
     });
@@ -214,15 +195,27 @@ export function NewStudioProjectModal({
             placeholder="Category"
             className="px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink focus:outline-none"
           />
+          <select
+            value={pricingMode}
+            onChange={(e) => setPricingMode(e.target.value as 'fixed' | 'starting_from' | 'quote')}
+            className="px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink focus:outline-none"
+          >
+            <option value="fixed">Fixed Price</option>
+            <option value="starting_from">Starting From</option>
+            <option value="quote">Request a Quote</option>
+          </select>
+        </div>
+
+        {pricingMode !== 'quote' && (
           <input
             type="number"
             min="0"
             value={startingPrice}
             onChange={(e) => setStartingPrice(e.target.value)}
-            placeholder="Starting price"
-            className="px-3.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink focus:outline-none"
+            placeholder={pricingMode === 'fixed' ? 'Fixed price amount' : 'Starting price amount'}
+            className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink focus:outline-none"
           />
-        </div>
+        )}
 
         <textarea
           rows={3}
@@ -235,7 +228,7 @@ export function NewStudioProjectModal({
         <div className="flex gap-2">
           <label className="flex-1 py-2.5 rounded-lg text-xs font-medium text-ink/78 flex items-center justify-center gap-2 cursor-pointer bg-elevated/75">
             <Upload className="w-4 h-4 text-accent" />
-            <span>Upload slides</span>
+            <span>Upload images</span>
             <input type="file" multiple accept="image/*" onChange={handleFiles} className="hidden" />
           </label>
           <button
@@ -256,8 +249,8 @@ export function NewStudioProjectModal({
           <div className="space-y-2">
             {images.map((img, i) => (
               <div key={img.id} className="flex items-center gap-3 p-2 rounded-lg bg-canvas">
-                <img src={img.url} alt="" className="w-12 h-9 rounded object-cover shrink-0" />
-                <span className="text-xs text-ink/70 flex-1 truncate">Slide {i + 1}</span>
+                <img src={img.url} alt="" className="w-14 h-auto max-h-16 rounded shrink-0" />
+                <span className="text-xs text-ink/70 flex-1 truncate">Image {i + 1}</span>
                 <button type="button" onClick={() => moveSlide(i, -1)} disabled={i === 0} className="p-1 text-ink/60 disabled:opacity-30">
                   <ChevronUp className="w-4 h-4" />
                 </button>

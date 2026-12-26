@@ -41,7 +41,7 @@
 }
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Montserrat", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-canvas: var(--matif-canvas);
@@ -63,7 +63,8 @@
   html {
     background-color: var(--matif-canvas);
     color: var(--matif-ink);
-    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Montserrat", system-ui, -apple-system, sans-serif;
+    font-size: 112.5%;
     scroll-behavior: smooth;
   }
 
@@ -71,7 +72,7 @@
     background-color: var(--matif-canvas);
     color: var(--matif-ink);
     overflow-x: hidden;
-    letter-spacing: 0.005em;
+    letter-spacing: 0.002em;
     transition: background-color 180ms ease, color 180ms ease;
   }
 

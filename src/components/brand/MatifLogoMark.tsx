@@ -1,27 +1,65 @@
 import React from 'react';
 import { getBrandInitials } from '../../lib/currency';
 
+export const MATIF_OFFICIAL_LOGO = '/assets/aistudio/IMG-20261226-WA0034_415e39f7.jpg';
+
 /**
- * Original MatifHQ emblem geometry preserved from the uploaded App.jsx,
- * adapting cleanly between Light (#151827 badge, #FDF6EC stroke) and Dark (#FDF6EC badge, #151827 stroke).
+ * Official MatifHQ "M" logo mark rendered from the uploaded brand asset
+ * (2048x2560 warm-ivory canvas). Framed and scaled inside a #FDF6EC badge
+ * so the navy-to-royal-violet gradient mark stays crisp on both light and dark surfaces.
  */
-export function MatifLogoMark({ size = 34 }: { size?: number }) {
+export function MatifLogoMark({
+  size = 34,
+  className = '',
+}: {
+  size?: number;
+  className?: string;
+}) {
   return (
     <span
       style={{ width: size, height: size }}
-      className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#151827] dark:bg-[#FDF6EC] text-[#FDF6EC] dark:text-[#151827] transition-colors"
-      aria-hidden="true"
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#FDF6EC] select-none ${className}`}
+      aria-label="MatifHQ logo"
     >
-      <svg viewBox="0 0 36 36" className="w-[62%] h-[62%]" fill="none">
-        <path
-          d="M6 26V11.5C6 9.8 7.8 8.8 9.2 9.7L18 15.5L26.8 9.7C28.2 8.8 30 9.8 30 11.5V26"
-          stroke="currentColor"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="18" cy="24.5" r="2.6" fill="#6255CB" />
-      </svg>
+      <img
+        src={MATIF_OFFICIAL_LOGO}
+        alt="MatifHQ"
+        draggable={false}
+        style={{
+          position: 'absolute',
+          width: '285%',
+          maxWidth: 'none',
+          height: 'auto',
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-48.7%, -49.5%)',
+          pointerEvents: 'none',
+        }}
+      />
+    </span>
+  );
+}
+
+export function BrandLogoWithWordmark({
+  size = 32,
+  showSubtitle = false,
+  className = '',
+}: {
+  size?: number;
+  showSubtitle?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+      <MatifLogoMark size={size} />
+      <span className="flex flex-col leading-tight">
+        <span className="text-lg font-bold tracking-tight text-ink">MatifHQ</span>
+        {showSubtitle && (
+          <span className="text-[11px] font-medium text-ink/55 whitespace-nowrap">
+            A product of Matif Creative Studio
+          </span>
+        )}
+      </span>
     </span>
   );
 }
@@ -29,10 +67,12 @@ export function MatifLogoMark({ size = 34 }: { size?: number }) {
 export function BrandAvatar({
   name,
   logoUrl,
+  accentColor,
   size = 40,
 }: {
   name: string;
   logoUrl?: string;
+  accentColor?: string;
   size?: number;
 }) {
   if (logoUrl) {
@@ -42,14 +82,19 @@ export function BrandAvatar({
         alt={`${name} logo`}
         referrerPolicy="no-referrer"
         style={{ width: size, height: size }}
-        className="rounded-xl object-cover shrink-0 bg-elevated/75 hover:bg-elevated"
+        className="rounded-xl object-cover shrink-0 bg-elevated/75"
       />
     );
   }
   return (
     <div
-      style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size * 0.34)) }}
-      className="rounded-xl bg-violet text-on-violet font-bold flex items-center justify-center shrink-0 select-none"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(12, Math.round(size * 0.34)),
+        backgroundColor: accentColor || '#6255CB',
+      }}
+      className="rounded-xl text-[#FDF6EC] font-bold flex items-center justify-center shrink-0 select-none"
       aria-hidden="true"
     >
       {getBrandInitials(name)}
