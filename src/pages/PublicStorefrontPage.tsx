@@ -43,10 +43,10 @@ export function PublicStorefrontPage() {
             Return Home
           </Link>
           <Link
-            to="/store/matifcreative"
+            to="/marketplace"
             className="px-5 py-2.5 rounded-lg bg-elevated/75 hover:bg-elevated text-sm font-semibold"
           >
-            View Demo Storefront
+            Browse Marketplace
           </Link>
         </div>
       </div>

@@ -127,7 +127,7 @@ export function AuthPage() {
     setErrorMsg('');
     if (!supabase) {
       setErrorMsg(
-        'Supabase Auth is not connected yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable live Google OAuth, or try the Demo Workspace below.',
+        'Supabase Auth is not connected yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable live Google OAuth, or create your account with email below.',
       );
       return;
     }
@@ -175,7 +175,7 @@ export function AuthPage() {
 
     if (!supabase) {
       setErrorMsg(
-        'Live email sign-in requires Supabase configuration. Use "Try Demo Workspace" below to preview the full platform.',
+        'Live email sign-in requires Supabase configuration. Use Create account or Start Brand Setup below.',
       );
       return;
     }
@@ -707,33 +707,21 @@ export function AuthPage() {
                       Continue with Google
                     </button>
 
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          startPreviewSession(false);
-                          navigate('/dashboard');
-                        }}
-                        className="py-2.5 rounded-full bg-violet hover:bg-violet-hover text-on-violet text-xs font-bold transition-colors"
-                      >
-                        Try Demo Workspace
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          startPreviewSession(true, {
-                            fullName: fullName.trim(),
-                            email: email.trim(),
-                            mode: businessMode,
-                          });
-                          navigate('/onboarding');
-                        }}
-                        className="py-2.5 rounded-full bg-canvas hover:bg-elevated text-ink text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"
-                      >
-                        <span>Fresh Setup</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        startPreviewSession(true, {
+                          fullName: fullName.trim(),
+                          email: email.trim(),
+                          mode: businessMode,
+                        });
+                        navigate('/onboarding');
+                      }}
+                      className="w-full py-3 rounded-full bg-canvas hover:bg-elevated text-ink text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span>Start Brand Setup</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </>
               )}

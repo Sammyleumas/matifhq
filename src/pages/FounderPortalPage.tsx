@@ -5,7 +5,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { MatifLogoMark } from '../components/brand/MatifLogoMark';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useTheme } from '../context/ThemeContext';
-import { DEMO_AUDIT_LOGS, DEMO_SUPPORT_TICKETS } from '../data/seedData';
+import { getLocalMarketplaceBrands } from '../lib/marketplace';
 import { calculateInvoiceTotals, formatMoney } from '../lib/currency';
 
 export function FounderPortalPage() {
@@ -24,35 +24,16 @@ export function FounderPortalPage() {
     }, 0);
   }, [workspace.invoices]);
 
-  const brandsDirectory = useMemo(
-    () => [
-      {
-        name: workspace.brand.brandName,
-        email: workspace.brand.email,
-        mode: workspace.brand.mode,
-        invoices: workspace.invoices.length,
-        slug: workspace.brand.slug,
-        joined: '2026-10-28',
-      },
-      {
-        name: 'Zuri Atelier',
-        email: 'hello@zuriatelier.ng',
-        mode: 'Product Vendor',
-        invoices: 18,
-        slug: 'matifcreative',
-        joined: '2026-11-14',
-      },
-      {
-        name: 'Kolawole Photography',
-        email: 'book@kolawolephoto.com',
-        mode: 'Service Provider',
-        invoices: 27,
-        slug: 'matifcreative',
-        joined: '2026-11-29',
-      },
-    ],
-    [workspace],
-  );
+  const brandsDirectory = useMemo(() => {
+    return getLocalMarketplaceBrands(workspace).map((entry) => ({
+      name: entry.brand.brandName,
+      email: entry.brand.email || '—',
+      mode: entry.brand.mode,
+      invoices: entry.brand.id === workspace.brand.id ? workspace.invoices.length : 0,
+      slug: entry.brand.slug,
+      joined: entry.updatedAt.slice(0, 10),
+    }));
+  }, [workspace]);
 
   const modeBreakdown = useMemo(() => {
     const counts: Record<string, number> = {
@@ -145,7 +126,7 @@ export function FounderPortalPage() {
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 { label: 'Total Registered Brands', value: String(brandsDirectory.length) },
-                { label: 'Invoices Generated', value: String(workspace.invoices.length + 45) },
+                { label: 'Invoices Generated', value: String(workspace.invoices.length) },
                 {
                   label: 'Active Volume (Workspace)',
                   value: formatMoney(platformVolume, workspace.brand.settings.currency),
@@ -236,58 +217,49 @@ export function FounderPortalPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {brandsDirectory.map((b) => (
-                    <tr key={b.name} className="hover:bg-ink/[0.02]">
-                      <td className="px-6 py-3.5 font-semibold">{b.name}</td>
-                      <td className="px-6 py-3.5 text-ink/65 font-mono text-xs">{b.email}</td>
-                      <td className="px-6 py-3.5 text-xs text-accent font-medium">{b.mode}</td>
-                      <td className="px-6 py-3.5 text-right font-mono tabular-nums">{b.invoices}</td>
-                      <td className="px-6 py-3.5 text-xs font-mono text-ink/55">{b.joined}</td>
-                      <td className="px-6 py-3.5 text-right">
-                        <Link
-                          to={`/store/${b.slug}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:text-ink"
-                        >
-                          <span>View</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </Link>
+                  {brandsDirectory.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-8 text-center text-xs text-ink/55">
+                        No registered brand storefronts yet.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    brandsDirectory.map((b) => (
+                      <tr key={b.slug} className="hover:bg-ink/[0.02]">
+                        <td className="px-6 py-3.5 font-semibold">{b.name}</td>
+                        <td className="px-6 py-3.5 text-ink/65 font-mono text-xs">{b.email}</td>
+                        <td className="px-6 py-3.5 text-xs text-accent font-medium">{b.mode}</td>
+                        <td className="px-6 py-3.5 text-right font-mono tabular-nums">{b.invoices}</td>
+                        <td className="px-6 py-3.5 text-xs font-mono text-ink/55">{b.joined}</td>
+                        <td className="px-6 py-3.5 text-right">
+                          <Link
+                            to={`/store/${b.slug}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:text-ink"
+                          >
+                            <span>View</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </section>
 
             <div className="grid lg:grid-cols-2 gap-6">
               <section className="rounded-2xl bg-surface p-6 space-y-4">
-                <h2 className="text-base font-bold">Support & Complaints Queue</h2>
-                <div>
-                  {DEMO_SUPPORT_TICKETS.map((t) => (
-                    <div key={t.id} className="py-3 flex items-center justify-between gap-4 text-sm">
-                      <div>
-                        <p className="font-medium">{t.subject}</p>
-                        <p className="text-xs text-ink/50 mt-0.5">
-                          {t.brandName} · {t.createdAt}
-                        </p>
-                      </div>
-                      <span className="text-xs font-mono text-pending">{t.status}</span>
-                    </div>
-                  ))}
-                </div>
+                <h2 className="text-base font-bold">Support &amp; Complaints Queue</h2>
+                <p className="text-xs text-ink/55 py-4">
+                  No open support tickets. Real user submissions appear here when Supabase is connected.
+                </p>
               </section>
 
               <section className="rounded-2xl bg-surface p-6 space-y-4">
                 <h2 className="text-base font-bold">Security Audit Trail</h2>
-                <div>
-                  {DEMO_AUDIT_LOGS.map((log) => (
-                    <div key={log.id} className="py-3 text-sm">
-                      <p className="font-medium">{log.action}</p>
-                      <p className="text-xs text-ink/50 mt-0.5">
-                        {log.actor} · {log.resource} · {log.timestamp}
-                      </p>
-                    </div>
-                  ))}
-                </div>
+                <p className="text-xs text-ink/55 py-4">
+                  No audit events recorded yet. Live platform events appear here when Supabase is connected.
+                </p>
               </section>
             </div>
           </div>

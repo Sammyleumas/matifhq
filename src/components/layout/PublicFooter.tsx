@@ -46,11 +46,6 @@ export function PublicFooter() {
               </a>
             </li>
             <li>
-              <Link to="/store/matifcreative" className="hover:text-ink transition-colors">
-                Sample Storefront
-              </Link>
-            </li>
-            <li>
               <Link to="/auth" className="hover:text-ink transition-colors">
                 Sign In
               </Link>

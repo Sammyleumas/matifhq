@@ -13,7 +13,7 @@ import type {
   UserRole,
   WorkspaceState,
 } from '../types/matif';
-import { DEMO_WORKSPACE, createDefaultPolicies } from '../data/seedData';
+import { createDefaultPolicies } from '../data/seedData';
 import { calculateInvoiceTotals, formatMoney, slugifyBrand } from '../lib/currency';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { syncWorkspaceToMarketplace } from '../lib/marketplace';
@@ -21,7 +21,6 @@ import { syncWorkspaceToMarketplace } from '../lib/marketplace';
 const STORAGE_KEY = 'matifhq_workspace_v2';
 const USER_STORAGE_PREFIX = 'matifhq_workspace_user_';
 const PENDING_SIGNUP_KEY = 'matifhq_pending_signup_v1';
-const DEMO_FLAG_KEY = 'matifhq_demo_session';
 
 export interface SignupDraft {
   fullName?: string;
@@ -39,7 +38,6 @@ interface WorkspaceContextValue {
   // Auth & environment state
   isSupabaseReady: boolean;
   isAuthenticated: boolean;
-  isDemoSession: boolean;
   session: Session | null;
   authUser: User | null;
   userRole: UserRole;
@@ -53,7 +51,6 @@ interface WorkspaceContextValue {
 
   // Workspace data
   workspace: WorkspaceState;
-  resetDemoWorkspace: () => void;
   clearWorkspace: () => void;
 
   // Brand actions
@@ -127,18 +124,6 @@ interface WorkspaceContextValue {
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
-
-function loadStoredWorkspace(): WorkspaceState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEMO_WORKSPACE;
-    const parsed = JSON.parse(raw) as WorkspaceState;
-    if (!parsed?.brand?.brandName) return DEMO_WORKSPACE;
-    return parsed;
-  } catch {
-    return DEMO_WORKSPACE;
-  }
-}
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -233,18 +218,12 @@ function readStoredWorkspaceForKey(key: string): WorkspaceState | null {
 
 function loadInitialWorkspace(): WorkspaceState {
   try {
-    const demoActive = localStorage.getItem(DEMO_FLAG_KEY) === '1';
+    localStorage.removeItem('matifhq_demo_session');
     const stored = readStoredWorkspaceForKey(STORAGE_KEY);
-    if (stored) {
-      // Only serve DEMO_WORKSPACE if the user explicitly launched Demo mode
-      if (stored.brand.id === DEMO_WORKSPACE.brand.id && !demoActive) {
-        return createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
-      }
+    if (stored && stored.brand.id !== 'ws_matif_demo' && stored.brand.ownerId !== 'demo_owner') {
       return stored;
     }
-    return demoActive
-      ? DEMO_WORKSPACE
-      : createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
+    return createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
   } catch {
     return createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
   }
@@ -395,13 +374,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<UserRole>('user');
   const [pendingSignup, setPendingSignup] = useState<SignupDraft | null>(readPendingSignup);
-  const [isDemoSession, setIsDemoSession] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(DEMO_FLAG_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
   const [isPreviewSession, setIsPreviewSession] = useState<boolean>(() => {
     try {
       return localStorage.getItem('matifhq_preview_active') === '1';
@@ -425,9 +397,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const hydrateForSupabaseUser = useCallback(async (user: User, isActive: () => boolean) => {
     // 1. Check user-specific local cache first for instant load
     const cached = readStoredWorkspaceForKey(workspaceStorageKey(user.id));
-    if (cached && isActive()) {
+    if (cached && isActive() && cached.brand.ownerId !== 'demo_owner') {
       setWorkspace(cached);
-      setIsDemoSession(false);
     }
 
     // 2. Try cloud brand row owned strictly by this user
@@ -435,18 +406,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     if (!isActive()) return;
     if (cloud) {
       setWorkspace(cloud);
-      setIsDemoSession(false);
-    } else if (!cached) {
-      // Brand new user — initialize strictly from THEIR account info, NEVER DEMO_WORKSPACE
-      const fresh = buildUserWorkspaceFromSupabaseUser(user);
-      setWorkspace(fresh);
-      setIsDemoSession(false);
-    }
-
-    try {
-      localStorage.removeItem(DEMO_FLAG_KEY);
-    } catch {
-      // ignore
+    } else if (!cached || cached.brand.ownerId === 'demo_owner') {
+      // Brand new user — initialize strictly from THEIR account info
+      setWorkspace(buildUserWorkspaceFromSupabaseUser(user));
     }
   }, []);
 
@@ -518,61 +480,31 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   });
 
   const startPreviewSession = useCallback(
-    (fresh = false, userDraft?: SignupDraft) => {
+    (_fresh = true, userDraft?: SignupDraft) => {
       try {
         localStorage.setItem('matifhq_preview_active', '1');
+        localStorage.removeItem('matifhq_demo_session');
+        if (userDraft) {
+          localStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(userDraft));
+        } else {
+          localStorage.removeItem(PENDING_SIGNUP_KEY);
+        }
       } catch {
         // ignore
       }
       setIsPreviewSession(true);
-
-      if (fresh) {
-        try {
-          localStorage.removeItem(DEMO_FLAG_KEY);
-          if (userDraft) {
-            localStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(userDraft));
-          } else {
-            localStorage.removeItem(PENDING_SIGNUP_KEY);
-          }
-        } catch {
-          // ignore
-        }
-        setIsDemoSession(false);
-        setPendingSignup(userDraft || null);
-        setWorkspace(
-          createFreshWorkspace({
-            ownerId: `user_${Date.now()}`,
-            brandName: userDraft?.fullName?.trim() || humanizeEmailPrefix(userDraft?.email),
-            email: userDraft?.email || '',
-            mode: userDraft?.mode || 'Hybrid Brand',
-          }),
-        );
-      } else {
-        try {
-          localStorage.setItem(DEMO_FLAG_KEY, '1');
-          localStorage.removeItem(PENDING_SIGNUP_KEY);
-        } catch {
-          // ignore
-        }
-        setPendingSignup(null);
-        setIsDemoSession(true);
-        setWorkspace(DEMO_WORKSPACE);
-        notify('Entered interactive demo workspace');
-      }
+      setPendingSignup(userDraft || null);
+      setWorkspace(
+        createFreshWorkspace({
+          ownerId: `user_${Date.now()}`,
+          brandName: userDraft?.fullName?.trim() || humanizeEmailPrefix(userDraft?.email),
+          email: userDraft?.email || '',
+          mode: userDraft?.mode || 'Hybrid Brand',
+        }),
+      );
     },
-    [notify],
+    [],
   );
-
-  const resetDemoWorkspace = useCallback(() => {
-    try {
-      localStorage.setItem(DEMO_FLAG_KEY, '1');
-    } catch {
-      // ignore
-    }
-    setIsDemoSession(true);
-    setWorkspace(DEMO_WORKSPACE);
-    notify('Demo workspace restored');
-  }, [notify]);
 
   const clearWorkspace = useCallback(() => {
     setWorkspace((prev) => ({
@@ -589,7 +521,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       receipts: [],
       activities: [appendActivity('Workspace cleared', 'Reset to fresh empty state')],
     }));
-    notify('Workspace reset to fresh empty state', 'neutral');
+    notify('Workspace cleared', 'neutral');
   }, [notify]);
 
   const signOutAll = useCallback(async () => {
@@ -598,13 +530,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       localStorage.removeItem('matifhq_preview_active');
-      localStorage.removeItem(DEMO_FLAG_KEY);
+      localStorage.removeItem('matifhq_demo_session');
       localStorage.removeItem(PENDING_SIGNUP_KEY);
     } catch {
       // ignore
     }
     setIsPreviewSession(false);
-    setIsDemoSession(false);
     setPendingSignup(null);
     setSession(null);
     setAuthUser(null);
@@ -673,12 +604,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       });
       try {
         localStorage.setItem('matifhq_preview_active', '1');
-        localStorage.removeItem(DEMO_FLAG_KEY);
+        localStorage.removeItem('matifhq_demo_session');
         localStorage.removeItem(PENDING_SIGNUP_KEY);
       } catch {
         // ignore
       }
-      setIsDemoSession(false);
       setPendingSignup(null);
       setIsPreviewSession(true);
       notify(`${name} HQ is ready`);
@@ -1043,7 +973,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       value={{
         isSupabaseReady: isSupabaseConfigured,
         isAuthenticated,
-        isDemoSession,
         session,
         authUser,
         userRole,
@@ -1055,7 +984,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         startPreviewSession,
         signOutAll,
         workspace,
-        resetDemoWorkspace,
         clearWorkspace,
         completeOnboarding,
         updateBrand,

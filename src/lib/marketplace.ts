@@ -6,7 +6,7 @@ import type {
   StudioProject,
   WorkspaceState,
 } from '../types/matif';
-import { DEMO_WORKSPACE, MATIF_IMAGES, createDefaultPolicies } from '../data/seedData';
+import { MATIF_IMAGES, createDefaultPolicies } from '../data/seedData';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { formatMoney } from './currency';
 
@@ -40,140 +40,37 @@ export interface MarketplaceBagEntry {
   quantity: number;
 }
 
-const COMPANION_PREVIEW_BRANDS: MarketplaceBrandEntry[] = [
-  {
-    brand: {
-      id: 'ws_zuri_preview',
-      ownerId: 'preview_zuri',
-      brandName: 'Zuri Atelier',
-      slug: 'zuri-atelier',
-      tagline: 'Tailored leather goods, resortwear & gift sets crafted in Lagos.',
-      description:
-        'Independent fashion and accessories house crafting structured totes, everyday footwear, and limited-edition apparel drops delivered nationwide.',
-      email: 'hello@zuriatelier.ng',
-      whatsapp: '2348022233344',
-      location: 'Lekki Phase 1, Lagos',
-      mode: 'Product Vendor',
-      logoUrl: '',
-      accentColor: '#B84A39',
-      isPublished: true,
-      invoiceSeq: 12,
-      receiptSeq: 9,
-      settings: {
-        currency: 'NGN',
-        bankName: 'Moniepoint',
-        accountNumber: '8022233344',
-        accountName: 'Zuri Atelier Ltd',
-        paymentInstructions:
-          'Transfer directly to our business account and send confirmation on WhatsApp for same-day Lagos dispatch.',
-        defaultTaxRate: 0,
-        invoicePrefix: 'ZUR',
-        receiptPrefix: 'RCT',
-      },
-      policies: createDefaultPolicies('Zuri Atelier'),
-    },
-    collections: [
-      {
-        id: 'col_zuri_1',
-        title: 'Signature Essentials',
-        description: 'Ready-to-ship handcrafted leather goods and minimalist accessories.',
-        coverImageUrl: MATIF_IMAGES.modeProduct,
-        isPublished: true,
-        createdAt: '2026-12-22',
-        products: [
-          {
-            id: 'zuri_prod_1',
-            title: 'Atelier Weekender Bag',
-            category: 'Fashion & Leather',
-            description: 'Hand-stitched full-grain leather travel bag with brushed brass hardware.',
-            price: 165000,
-            pricingMode: 'fixed',
-            imageUrl: MATIF_IMAGES.modeProduct,
-            inStock: true,
-          },
-          {
-            id: 'zuri_prod_2',
-            title: 'Boutique Gift Box Trio',
-            category: 'Packaging & Gifts',
-            description: 'Matte warm ivory rigid keepsake boxes finished with embossed belly bands.',
-            price: 36000,
-            pricingMode: 'fixed',
-            imageUrl: MATIF_IMAGES.studioSeries,
-            inStock: true,
-          },
-        ],
-      },
-    ],
-    studioProjects: [],
-    updatedAt: '2026-12-22T12:00:00Z',
-  },
-  {
-    brand: {
-      id: 'ws_kolawole_preview',
-      ownerId: 'preview_kolawole',
-      brandName: 'Kolawole Studio',
-      slug: 'kolawole-studio',
-      tagline: 'Editorial photography, brand art direction & launch visuals.',
-      description:
-        'Visual storytelling studio helping product founders and hospitality brands produce crisp commercial photography and identity systems.',
-      email: 'book@kolawolephoto.com',
-      whatsapp: '2348055566677',
-      location: 'Ibadan & Lagos, Nigeria',
-      mode: 'Service Provider',
-      logoUrl: '',
-      accentColor: '#158057',
-      isPublished: true,
-      invoiceSeq: 28,
-      receiptSeq: 21,
-      settings: {
-        currency: 'NGN',
-        bankName: 'Zenith Bank',
-        accountNumber: '1204455667',
-        accountName: 'Kolawole Creative Studio',
-        paymentInstructions: 'A 50% booking deposit confirms your shoot date.',
-        defaultTaxRate: 0,
-        invoicePrefix: 'KOL',
-        receiptPrefix: 'RCT',
-      },
-      policies: createDefaultPolicies('Kolawole Studio'),
-    },
-    collections: [],
-    studioProjects: [
-      {
-        id: 'kol_proj_1',
-        title: 'Product Lookbook Shoot Package',
-        category: 'Photography',
-        description:
-          'Half-day studio lookbook session delivering 20 retouched commercial photos sized for web storefronts and Instagram.',
-        startingPrice: 220000,
-        pricingMode: 'starting_from',
-        isPublished: true,
-        createdAt: '2026-12-23',
-        images: [{ id: 'kp1', url: MATIF_IMAGES.modeService, caption: 'Studio review & lighting setup.' }],
-      },
-      {
-        id: 'kol_proj_2',
-        title: 'Showroom & Retail Direction',
-        category: 'Creative Direction',
-        description:
-          'Full spatial moodboard, visual merchandising direction, and launch-day art supervision for physical pop-ups.',
-        startingPrice: 0,
-        pricingMode: 'quote',
-        isPublished: true,
-        createdAt: '2026-12-19',
-        images: [{ id: 'kp2', url: MATIF_IMAGES.modeHybrid, caption: 'Retail display floorplan.' }],
-      },
-    ],
-    updatedAt: '2026-12-23T12:00:00Z',
-  },
-];
+const LEGACY_DEMO_IDS = new Set(['ws_matif_demo', 'ws_zuri_preview', 'ws_kolawole_preview']);
+const LEGACY_DEMO_SLUGS = new Set(['zuri-atelier', 'kolawole-studio']);
 
 function readLocalRegistry(): Record<string, MarketplaceBrandEntry> {
   try {
     const raw = localStorage.getItem(MARKETPLACE_REGISTRY_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, MarketplaceBrandEntry>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+
+    // Purge any legacy demo/preview brands left over from earlier sessions
+    let mutated = false;
+    const cleaned: Record<string, MarketplaceBrandEntry> = {};
+    Object.entries(parsed).forEach(([slug, entry]) => {
+      if (
+        !entry?.brand ||
+        LEGACY_DEMO_IDS.has(entry.brand.id) ||
+        LEGACY_DEMO_SLUGS.has(slug) ||
+        entry.brand.ownerId === 'demo_owner' ||
+        entry.brand.ownerId === 'preview_zuri' ||
+        entry.brand.ownerId === 'preview_kolawole'
+      ) {
+        mutated = true;
+        return;
+      }
+      cleaned[slug] = entry;
+    });
+    if (mutated) {
+      localStorage.setItem(MARKETPLACE_REGISTRY_KEY, JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
     return {};
   }
@@ -185,7 +82,7 @@ export function syncWorkspaceToMarketplace(workspace: WorkspaceState): void {
     const registry = readLocalRegistry();
     if (!workspace.brand.isPublished || workspace.brand.isSuspended) {
       delete registry[workspace.brand.slug];
-    } else {
+    } else if (workspace.brand.ownerId !== 'guest') {
       registry[workspace.brand.slug] = {
         brand: workspace.brand,
         collections: workspace.collections,
@@ -202,20 +99,7 @@ export function syncWorkspaceToMarketplace(workspace: WorkspaceState): void {
 export function getLocalMarketplaceBrands(currentWorkspace?: WorkspaceState): MarketplaceBrandEntry[] {
   const map = new Map<string, MarketplaceBrandEntry>();
 
-  // 1. Seed demo & companion preview brands so shoppers see a multi-vendor marketplace right away
-  if (DEMO_WORKSPACE.brand.isPublished) {
-    map.set(DEMO_WORKSPACE.brand.slug, {
-      brand: DEMO_WORKSPACE.brand,
-      collections: DEMO_WORKSPACE.collections,
-      studioProjects: DEMO_WORKSPACE.studioProjects,
-      updatedAt: '2026-12-24T10:00:00Z',
-    });
-  }
-  COMPANION_PREVIEW_BRANDS.forEach((entry) => {
-    map.set(entry.brand.slug, entry);
-  });
-
-  // 2. Overlay every registered/updated brand stored locally in this browser
+  // 1. Include every real registered/updated brand stored locally in this browser
   const localRegistry = readLocalRegistry();
   Object.values(localRegistry).forEach((entry) => {
     if (entry?.brand?.slug && entry.brand.isPublished && !entry.brand.isSuspended) {
@@ -223,8 +107,12 @@ export function getLocalMarketplaceBrands(currentWorkspace?: WorkspaceState): Ma
     }
   });
 
-  // 3. Always reflect the active user's latest workspace live
-  if (currentWorkspace?.brand?.slug) {
+  // 2. Always reflect the active authenticated user's latest workspace live
+  if (
+    currentWorkspace?.brand?.slug &&
+    currentWorkspace.brand.ownerId !== 'guest' &&
+    !LEGACY_DEMO_IDS.has(currentWorkspace.brand.id)
+  ) {
     if (currentWorkspace.brand.isPublished && !currentWorkspace.brand.isSuspended) {
       map.set(currentWorkspace.brand.slug, {
         brand: currentWorkspace.brand,

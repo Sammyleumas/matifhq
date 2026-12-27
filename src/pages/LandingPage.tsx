@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
@@ -21,7 +21,6 @@ import {
 } from '../components/motion/Reveal';
 import { SafeImage } from '../components/ui/SafeImage';
 import { MATIF_IMAGES } from '../data/seedData';
-import { useWorkspace } from '../context/WorkspaceContext';
 
 type FeatureKey =
   | 'studio' | 'drops' | 'storefront' | 'invoicing' | 'receipts' | 'whatsapp';
@@ -129,15 +128,7 @@ const WORKFLOW_STEPS = [
 export function LandingPage() {
   const [activeFeature, setActiveFeature] = useState<FeatureKey>('studio');
   const prefersReduced = useReducedMotion();
-  const navigate = useNavigate();
-  const { startPreviewSession } = useWorkspace();
-
   const currentTab = FEATURE_TABS.find((t) => t.key === activeFeature) || FEATURE_TABS[0];
-
-  const handleExploreDemo = () => {
-    startPreviewSession(false);
-    navigate('/dashboard');
-  };
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -179,13 +170,12 @@ export function LandingPage() {
                       <span>Get Started</span>
                       <ArrowRight className="w-4 h-4" />
                     </Link>
-                    <button
-                      type="button"
-                      onClick={handleExploreDemo}
+                    <Link
+                      to="/marketplace"
                       className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-elevated/75 hover:bg-elevated text-ink text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
                     >
-                      Explore MatifHQ
-                    </button>
+                      Browse Marketplace
+                    </Link>
                   </div>
                 </RevealBlock>
 
@@ -339,10 +329,10 @@ export function LandingPage() {
               </div>
               <RevealBlock delay={0.1}>
                 <Link
-                  to="/store/matifcreative"
+                  to="/marketplace"
                   className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-accent transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>Inspect live storefront</span>
+                  <span>Browse marketplace</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </RevealBlock>
@@ -403,14 +393,13 @@ export function LandingPage() {
                       ))}
                     </ul>
                     <div className="pt-2">
-                      <button
-                        type="button"
-                        onClick={handleExploreDemo}
+                      <Link
+                        to="/auth?mode=signup"
                         className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-ink text-canvas hover:bg-ink/90 text-sm font-semibold transition-colors whitespace-nowrap"
                       >
-                        <span>Open in workspace preview</span>
+                        <span>Start your workspace</span>
                         <ArrowRight className="w-4 h-4" />
-                      </button>
+                      </Link>
                     </div>
                   </div>
 
@@ -480,10 +469,10 @@ export function LandingPage() {
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
-                  to="/store/matifcreative"
+                  to="/marketplace"
                   className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg bg-elevated/75 hover:bg-elevated text-ink text-sm font-semibold transition-colors whitespace-nowrap"
                 >
-                  <span>View Sample Storefront</span>
+                  <span>Browse Marketplace</span>
                 </Link>
               </div>
             </RevealBlock>
@@ -598,7 +587,7 @@ function FeaturePreviewPanel({ feature }: { feature: FeatureKey }) {
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div>
             <p className="font-mono text-xs text-accent">INV-0044 · Outstanding</p>
-            <p className="text-lg font-bold text-ink mt-0.5">Tunde Apparel Lagos</p>
+            <p className="text-lg font-bold text-ink mt-0.5">Client Account</p>
           </div>
           <p className="font-mono text-2xl font-bold text-ink tabular-nums">₦146,000</p>
         </div>
@@ -617,7 +606,7 @@ function FeaturePreviewPanel({ feature }: { feature: FeatureKey }) {
           </div>
         </div>
         <div className="pt-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-ink/58">GTBank · 0123456789 · Matif Creative Studio</span>
+          <span className="text-ink/58">Your Bank · Account Number · Your Brand</span>
           <span className="text-accent font-medium">Direct vendor payment</span>
         </div>
       </div>
@@ -630,7 +619,7 @@ function FeaturePreviewPanel({ feature }: { feature: FeatureKey }) {
         <div className="flex items-center justify-between pb-4">
           <div>
             <p className="font-mono text-xs text-paid">RCT-0018 · Vendor Confirmed</p>
-            <p className="text-lg font-bold text-ink mt-0.5">Chidi Interiors</p>
+            <p className="text-lg font-bold text-ink mt-0.5">Client Account</p>
           </div>
           <p className="font-mono text-xs text-ink/55">Ref INV-0043</p>
         </div>

@@ -89,12 +89,10 @@ export function DashboardPage({
   const {
     workspace,
     isSupabaseReady,
-    isDemoSession,
     authUser,
     accountEmail,
     signOutAll,
     clearWorkspace,
-    resetDemoWorkspace,
     updateBrand,
     updateBrandSettings,
     updateBrandPolicies,
@@ -518,13 +516,11 @@ export function DashboardPage({
           </div>
         </header>
 
-        {/* Demo / Preview Notice */}
-        {(isDemoSession || (!isSupabaseReady && !authUser)) && (
+        {/* Local storage notice when Supabase is not configured */}
+        {!isSupabaseReady && !authUser && (
           <div className="px-5 sm:px-8 py-2.5 bg-surface text-xs text-ink/68 flex flex-wrap items-center justify-between gap-2">
             <span>
-              {isDemoSession
-                ? 'Viewing sample demo workspace · edit in Brand Settings or reset to your own brand anytime.'
-                : 'Your workspace saves locally in this browser. Connect Supabase env vars for cloud sync & live Google OAuth.'}
+              Your workspace saves locally in this browser. Connect Supabase env vars for cloud sync &amp; live Google OAuth.
             </span>
             <button
               type="button"
@@ -1523,7 +1519,7 @@ export function DashboardPage({
                 <div>
                   <h2 className="text-lg font-bold">Account Actions</h2>
                   <p className="text-xs text-ink/58 mt-1">
-                    Reset your local workspace to fresh empty state or restore sample demo data anytime.
+                    Clear your workspace records or sign out of your account.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
@@ -1532,14 +1528,7 @@ export function DashboardPage({
                     onClick={clearWorkspace}
                     className="px-4 py-2.5 rounded-lg bg-elevated hover:bg-elevated/80 text-ink text-xs font-semibold"
                   >
-                    Clear Demo Data / Reset Workspace
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetDemoWorkspace}
-                    className="px-4 py-2.5 rounded-lg bg-canvas hover:bg-elevated text-ink/80 text-xs font-semibold"
-                  >
-                    Load Demo Data
+                    Clear Workspace Data
                   </button>
                   <button
                     type="button"

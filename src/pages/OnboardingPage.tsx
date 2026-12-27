@@ -219,7 +219,7 @@ export function OnboardingPage() {
                       id="ob-name"
                       value={brandName}
                       onChange={(e) => setBrandName(e.target.value)}
-                      placeholder="e.g. Zuri Fashion House"
+                      placeholder="e.g. Your Brand Name"
                       className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink placeholder:text-ink/35 focus:outline-none"
                     />
                   </div>
