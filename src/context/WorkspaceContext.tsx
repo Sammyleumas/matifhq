@@ -21,11 +21,32 @@ import { syncWorkspaceToMarketplace } from '../lib/marketplace';
 const STORAGE_KEY = 'matifhq_workspace_v2';
 const USER_STORAGE_PREFIX = 'matifhq_workspace_user_';
 const PENDING_SIGNUP_KEY = 'matifhq_pending_signup_v1';
+const LOCAL_ACCOUNTS_KEY = 'matifhq_local_accounts_v1';
+const ACTIVE_LOCAL_USER_KEY = 'matifhq_active_local_user_v1';
+const WORKSPACE_READY_PREFIX = 'matifhq_has_workspace_';
 
 export interface SignupDraft {
   fullName?: string;
   email?: string;
   mode?: BrandProfile['mode'];
+}
+
+interface LocalAccountRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  mode: BrandProfile['mode'];
+  salt: string;
+  passwordHash: string;
+  hasWorkspace: boolean;
+  createdAt: string;
+}
+
+interface ActiveLocalUser {
+  id: string;
+  email: string;
+  fullName: string;
+  mode: BrandProfile['mode'];
 }
 
 interface ToastState {
@@ -38,6 +59,7 @@ interface WorkspaceContextValue {
   // Auth & environment state
   isSupabaseReady: boolean;
   isAuthenticated: boolean;
+  hasWorkspace: boolean;
   session: Session | null;
   authUser: User | null;
   userRole: UserRole;
@@ -47,6 +69,16 @@ interface WorkspaceContextValue {
   accountEmail: string;
   accountName: string;
   startPreviewSession: (fresh?: boolean, userDraft?: SignupDraft) => void;
+  registerLocalAccount: (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    mode: BrandProfile['mode'];
+  }) => Promise<{ ok: boolean; error?: string }>;
+  signInLocalAccount: (payload: {
+    email: string;
+    password: string;
+  }) => Promise<{ ok: boolean; hasWorkspace?: boolean; error?: string }>;
   signOutAll: () => Promise<void>;
 
   // Workspace data
@@ -216,12 +248,97 @@ function readStoredWorkspaceForKey(key: string): WorkspaceState | null {
   }
 }
 
+function readLocalAccounts(): LocalAccountRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as LocalAccountRecord[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAccounts(accounts: LocalAccountRecord[]): void {
+  try {
+    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readActiveLocalUser(): ActiveLocalUser | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_LOCAL_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveLocalUser;
+    return parsed?.id && parsed?.email ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readWorkspaceReadyFlag(ownerId?: string | null): boolean {
+  if (!ownerId) return false;
+  try {
+    return localStorage.getItem(`${WORKSPACE_READY_PREFIX}${ownerId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setWorkspaceReadyFlag(ownerId: string, ready: boolean): void {
+  try {
+    if (ready) {
+      localStorage.setItem(`${WORKSPACE_READY_PREFIX}${ownerId}`, '1');
+    } else {
+      localStorage.removeItem(`${WORKSPACE_READY_PREFIX}${ownerId}`);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function randomSaltHex(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashPasswordWithSalt(password: string, salt: string): Promise<string> {
+  const input = new TextEncoder().encode(`${salt}:${password}`);
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', input);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Minimal deterministic fallback if SubtleCrypto is unavailable
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input[i];
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
 function loadInitialWorkspace(): WorkspaceState {
   try {
     localStorage.removeItem('matifhq_demo_session');
-    const stored = readStoredWorkspaceForKey(STORAGE_KEY);
-    if (stored && stored.brand.id !== 'ws_matif_demo' && stored.brand.ownerId !== 'demo_owner') {
-      return stored;
+    const localUser = readActiveLocalUser();
+    if (localUser) {
+      const stored = readStoredWorkspaceForKey(workspaceStorageKey(localUser.id));
+      if (stored && stored.brand.id !== 'ws_matif_demo' && stored.brand.ownerId !== 'demo_owner') {
+        return stored;
+      }
+      return createFreshWorkspace({
+        ownerId: localUser.id,
+        brandName: localUser.fullName,
+        email: localUser.email,
+        mode: localUser.mode,
+      });
     }
     return createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
   } catch {
@@ -373,13 +490,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<UserRole>('user');
+  const [localUser, setLocalUser] = useState<ActiveLocalUser | null>(readActiveLocalUser);
   const [pendingSignup, setPendingSignup] = useState<SignupDraft | null>(readPendingSignup);
-  const [isPreviewSession, setIsPreviewSession] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('matifhq_preview_active') === '1';
-    } catch {
-      return false;
+  const [isPreviewSession, setIsPreviewSession] = useState<boolean>(() => Boolean(readActiveLocalUser()));
+  const [hasWorkspace, setHasWorkspace] = useState<boolean>(() => {
+    const activeLocal = readActiveLocalUser();
+    if (activeLocal) {
+      const accounts = readLocalAccounts();
+      const match = accounts.find((a) => a.id === activeLocal.id);
+      return Boolean(match?.hasWorkspace || readWorkspaceReadyFlag(activeLocal.id));
     }
+    return false;
   });
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -397,8 +518,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const hydrateForSupabaseUser = useCallback(async (user: User, isActive: () => boolean) => {
     // 1. Check user-specific local cache first for instant load
     const cached = readStoredWorkspaceForKey(workspaceStorageKey(user.id));
+    const localReady = readWorkspaceReadyFlag(user.id);
     if (cached && isActive() && cached.brand.ownerId !== 'demo_owner') {
       setWorkspace(cached);
+      if (localReady) setHasWorkspace(true);
     }
 
     // 2. Try cloud brand row owned strictly by this user
@@ -406,9 +529,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     if (!isActive()) return;
     if (cloud) {
       setWorkspace(cloud);
+      setHasWorkspace(true);
+      setWorkspaceReadyFlag(user.id, true);
     } else if (!cached || cached.brand.ownerId === 'demo_owner') {
-      // Brand new user — initialize strictly from THEIR account info
+      // Brand new user — must complete onboarding to create workspace
       setWorkspace(buildUserWorkspaceFromSupabaseUser(user));
+      setHasWorkspace(false);
+    } else {
+      setHasWorkspace(localReady);
     }
   }, []);
 
@@ -434,6 +562,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           hydrateForSupabaseUser(user, isActive),
         ]);
         if (active && profile?.role) setUserRole(profile.role as UserRole);
+      } else if (!readActiveLocalUser()) {
+        setHasWorkspace(false);
       }
       if (active) setAuthLoading(false);
     });
@@ -450,6 +580,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (active) setUserRole((profile?.role as UserRole) || 'user');
       } else {
         setUserRole('user');
+        if (!readActiveLocalUser()) setHasWorkspace(false);
       }
     });
 
@@ -459,18 +590,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateForSupabaseUser]);
 
-  // Persist workspace safely scoped to active user & keep public Marketplace registry synchronized
+  // Persist workspace safely scoped to active user & sync Marketplace only once workspace is created
   useEffect(() => {
+    const ownerId = authUser?.id || localUser?.id;
+    if (!ownerId || !hasWorkspace) return;
     try {
-      const key = workspaceStorageKey(authUser?.id);
-      localStorage.setItem(key, JSON.stringify(workspace));
-      if (authUser || isPreviewSession) {
-        syncWorkspaceToMarketplace(workspace);
-      }
+      localStorage.setItem(workspaceStorageKey(ownerId), JSON.stringify(workspace));
+      syncWorkspaceToMarketplace(workspace);
     } catch {
       // Storage quota exceeded — do not crash UI
     }
-  }, [workspace, authUser, isPreviewSession]);
+  }, [workspace, authUser, localUser, hasWorkspace]);
 
   const appendActivity = (label: string, detail: string) => ({
     id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -479,29 +609,162 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     timestamp: todayIso(),
   });
 
-  const startPreviewSession = useCallback(
-    (_fresh = true, userDraft?: SignupDraft) => {
+  const registerLocalAccount = useCallback(
+    async (payload: {
+      fullName: string;
+      email: string;
+      password: string;
+      mode: BrandProfile['mode'];
+    }): Promise<{ ok: boolean; error?: string }> => {
+      const normalizedEmail = payload.email.trim().toLowerCase();
+      const safeName = payload.fullName.trim() || humanizeEmailPrefix(normalizedEmail);
+      const accounts = readLocalAccounts();
+      if (accounts.some((a) => a.email === normalizedEmail)) {
+        return {
+          ok: false,
+          error: 'An account with this email already exists. Switch to Log in instead.',
+        };
+      }
+
+      const id = `acct_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const salt = randomSaltHex();
+      const passwordHash = await hashPasswordWithSalt(payload.password, salt);
+
+      const newRecord: LocalAccountRecord = {
+        id,
+        email: normalizedEmail,
+        fullName: safeName,
+        mode: payload.mode,
+        salt,
+        passwordHash,
+        hasWorkspace: false,
+        createdAt: todayIso(),
+      };
+      writeLocalAccounts([...accounts, newRecord]);
+
+      const activeUser: ActiveLocalUser = {
+        id,
+        email: normalizedEmail,
+        fullName: safeName,
+        mode: payload.mode,
+      };
       try {
+        localStorage.setItem(ACTIVE_LOCAL_USER_KEY, JSON.stringify(activeUser));
         localStorage.setItem('matifhq_preview_active', '1');
         localStorage.removeItem('matifhq_demo_session');
-        if (userDraft) {
-          localStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(userDraft));
+        localStorage.setItem(
+          PENDING_SIGNUP_KEY,
+          JSON.stringify({ fullName: safeName, email: normalizedEmail, mode: payload.mode }),
+        );
+      } catch {
+        // ignore
+      }
+
+      setLocalUser(activeUser);
+      setIsPreviewSession(true);
+      setHasWorkspace(false);
+      setPendingSignup({ fullName: safeName, email: normalizedEmail, mode: payload.mode });
+      setWorkspace(
+        createFreshWorkspace({
+          ownerId: id,
+          brandName: safeName,
+          email: normalizedEmail,
+          mode: payload.mode,
+        }),
+      );
+      return { ok: true };
+    },
+    [],
+  );
+
+  const signInLocalAccount = useCallback(
+    async (payload: {
+      email: string;
+      password: string;
+    }): Promise<{ ok: boolean; hasWorkspace?: boolean; error?: string }> => {
+      const normalizedEmail = payload.email.trim().toLowerCase();
+      const accounts = readLocalAccounts();
+      const found = accounts.find((a) => a.email === normalizedEmail);
+      if (!found) {
+        return {
+          ok: false,
+          error: 'No account found for this email. Switch to Create account to get started.',
+        };
+      }
+
+      const candidateHash = await hashPasswordWithSalt(payload.password, found.salt);
+      if (candidateHash !== found.passwordHash) {
+        return { ok: false, error: 'Incorrect passcode. Please try again.' };
+      }
+
+      const activeUser: ActiveLocalUser = {
+        id: found.id,
+        email: found.email,
+        fullName: found.fullName,
+        mode: found.mode,
+      };
+      const ready = Boolean(found.hasWorkspace || readWorkspaceReadyFlag(found.id));
+      try {
+        localStorage.setItem(ACTIVE_LOCAL_USER_KEY, JSON.stringify(activeUser));
+        localStorage.setItem('matifhq_preview_active', '1');
+        localStorage.removeItem('matifhq_demo_session');
+        if (!ready) {
+          localStorage.setItem(
+            PENDING_SIGNUP_KEY,
+            JSON.stringify({
+              fullName: found.fullName,
+              email: found.email,
+              mode: found.mode,
+            }),
+          );
         } else {
           localStorage.removeItem(PENDING_SIGNUP_KEY);
         }
       } catch {
         // ignore
       }
+
+      const storedWs = readStoredWorkspaceForKey(workspaceStorageKey(found.id));
+      setLocalUser(activeUser);
       setIsPreviewSession(true);
-      setPendingSignup(userDraft || null);
-      setWorkspace(
-        createFreshWorkspace({
-          ownerId: `user_${Date.now()}`,
-          brandName: userDraft?.fullName?.trim() || humanizeEmailPrefix(userDraft?.email),
-          email: userDraft?.email || '',
-          mode: userDraft?.mode || 'Hybrid Brand',
-        }),
+      setHasWorkspace(ready);
+      setPendingSignup(
+        ready ? null : { fullName: found.fullName, email: found.email, mode: found.mode },
       );
+      setWorkspace(
+        storedWs ||
+          createFreshWorkspace({
+            ownerId: found.id,
+            brandName: found.fullName,
+            email: found.email,
+            mode: found.mode,
+          }),
+      );
+      return { ok: true, hasWorkspace: ready };
+    },
+    [],
+  );
+
+  const startPreviewSession = useCallback(
+    (_fresh = true, userDraft?: SignupDraft) => {
+      if (!userDraft?.email) return;
+      const email = userDraft.email.trim().toLowerCase();
+      const safeName = userDraft.fullName?.trim() || humanizeEmailPrefix(email);
+      const mode = userDraft.mode || 'Hybrid Brand';
+      const id = `acct_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const activeUser: ActiveLocalUser = { id, email, fullName: safeName, mode };
+      try {
+        localStorage.setItem(ACTIVE_LOCAL_USER_KEY, JSON.stringify(activeUser));
+        localStorage.setItem('matifhq_preview_active', '1');
+        localStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify({ fullName: safeName, email, mode }));
+      } catch {
+        // ignore
+      }
+      setLocalUser(activeUser);
+      setIsPreviewSession(true);
+      setHasWorkspace(false);
+      setPendingSignup({ fullName: safeName, email, mode });
+      setWorkspace(createFreshWorkspace({ ownerId: id, brandName: safeName, email, mode }));
     },
     [],
   );
@@ -529,13 +792,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     try {
+      localStorage.removeItem(ACTIVE_LOCAL_USER_KEY);
       localStorage.removeItem('matifhq_preview_active');
       localStorage.removeItem('matifhq_demo_session');
       localStorage.removeItem(PENDING_SIGNUP_KEY);
     } catch {
       // ignore
     }
+    setLocalUser(null);
     setIsPreviewSession(false);
+    setHasWorkspace(false);
     setPendingSignup(null);
     setSession(null);
     setAuthUser(null);
@@ -560,15 +826,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       email?: string;
       location?: string;
     }) => {
+      const ownerId = authUser?.id || localUser?.id;
+      if (!ownerId) {
+        notify('Please create an account before creating a workspace.', 'warning');
+        return;
+      }
+
       const name = payload.brandName.trim() || 'My Brand HQ';
       const slug = slugifyBrand(payload.slug?.trim() || name);
       const userEmail =
-        payload.email?.trim() || authUser?.email || pendingSignup?.email || workspace.brand.email || '';
+        payload.email?.trim() ||
+        authUser?.email ||
+        localUser?.email ||
+        pendingSignup?.email ||
+        workspace.brand.email ||
+        '';
 
-      setWorkspace({
+      const createdWorkspace: WorkspaceState = {
         brand: {
-          id: `ws_${authUser?.id || 'owner'}_${Date.now()}`,
-          ownerId: authUser?.id || 'local_owner',
+          id: `ws_${ownerId}_${Date.now()}`,
+          ownerId,
           brandName: name,
           slug,
           tagline: payload.description.trim() || '',
@@ -601,19 +878,30 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         invoices: [],
         receipts: [],
         activities: [appendActivity('Workspace created', `${name} · ${payload.mode}`)],
-      });
+      };
+
+      setWorkspace(createdWorkspace);
+      setHasWorkspace(true);
+      setWorkspaceReadyFlag(ownerId, true);
+
+      if (localUser) {
+        const accounts = readLocalAccounts();
+        writeLocalAccounts(
+          accounts.map((a) => (a.id === localUser.id ? { ...a, hasWorkspace: true } : a)),
+        );
+      }
+
       try {
-        localStorage.setItem('matifhq_preview_active', '1');
-        localStorage.removeItem('matifhq_demo_session');
+        localStorage.setItem(workspaceStorageKey(ownerId), JSON.stringify(createdWorkspace));
         localStorage.removeItem(PENDING_SIGNUP_KEY);
       } catch {
         // ignore
       }
+      syncWorkspaceToMarketplace(createdWorkspace);
       setPendingSignup(null);
-      setIsPreviewSession(true);
       notify(`${name} HQ is ready`);
     },
-    [authUser, pendingSignup, workspace.brand.email, notify],
+    [authUser, localUser, pendingSignup, workspace.brand.email, notify],
   );
 
   const updateBrand = useCallback((patch: Partial<BrandProfile>) => {
@@ -960,11 +1248,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [notify],
   );
 
-  const isAuthenticated = Boolean(authUser || isPreviewSession);
+  const isAuthenticated = Boolean(authUser || localUser || isPreviewSession);
   const accountEmail =
-    authUser?.email || pendingSignup?.email || workspace.brand.email || '';
+    authUser?.email || localUser?.email || pendingSignup?.email || workspace.brand.email || '';
   const accountName =
     String(authUser?.user_metadata?.full_name || authUser?.user_metadata?.name || '').trim() ||
+    localUser?.fullName ||
     pendingSignup?.fullName?.trim() ||
     workspace.brand.brandName;
 
@@ -973,6 +1262,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       value={{
         isSupabaseReady: isSupabaseConfigured,
         isAuthenticated,
+        hasWorkspace,
         session,
         authUser,
         userRole,
@@ -982,6 +1272,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         accountEmail,
         accountName,
         startPreviewSession,
+        registerLocalAccount,
+        signInLocalAccount,
         signOutAll,
         workspace,
         clearWorkspace,

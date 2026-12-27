@@ -6,7 +6,6 @@ import {
   Lock,
   ShieldCheck,
   MailCheck,
-  ArrowRight,
   ChevronDown,
 } from 'lucide-react';
 import { BrandLogoWithWordmark, MatifLogoMark } from '../components/brand/MatifLogoMark';
@@ -56,7 +55,15 @@ function MiniQrMark() {
 }
 
 export function AuthPage() {
-  const { isSupabaseReady, startPreviewSession, notify } = useWorkspace();
+  const {
+    isSupabaseReady,
+    isAuthenticated,
+    hasWorkspace,
+    authLoading,
+    registerLocalAccount,
+    signInLocalAccount,
+    notify,
+  } = useWorkspace();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -94,6 +101,14 @@ export function AuthPage() {
     }, 1000);
     return () => window.clearInterval(id);
   }, [resendTimer]);
+
+  // Redirect authenticated users cleanly to their workspace or workspace setup
+  useEffect(() => {
+    if (authLoading || otpStep || submitting) return;
+    if (isAuthenticated) {
+      navigate(hasWorkspace ? '/dashboard' : '/onboarding', { replace: true });
+    }
+  }, [authLoading, isAuthenticated, hasWorkspace, otpStep, submitting, navigate]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     setIsDragging(true);
@@ -174,9 +189,15 @@ export function AuthPage() {
     }
 
     if (!supabase) {
-      setErrorMsg(
-        'Live email sign-in requires Supabase configuration. Use Create account or Start Brand Setup below.',
-      );
+      setSubmitting(true);
+      const res = await signInLocalAccount({ email, password });
+      setSubmitting(false);
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Could not sign in.');
+        return;
+      }
+      notify('Welcome back!');
+      navigate(res.hasWorkspace ? '/dashboard' : '/onboarding');
       return;
     }
 
@@ -226,13 +247,21 @@ export function AuthPage() {
         setErrorMsg('Invalid verification code. Tap the preview inbox banner above to auto-fill.');
         return;
       }
-      startPreviewSession(true, {
+      setSubmitting(true);
+      const res = await registerLocalAccount({
         fullName: fullName.trim(),
         email: email.trim(),
+        password,
         mode: businessMode,
       });
-      notify('Email verified! Complete your Brand HQ setup.');
-      navigate('/onboarding');
+      setSubmitting(false);
+      if (!res.ok) {
+        setOtpStep(false);
+        setErrorMsg(res.error || 'Could not create account.');
+        return;
+      }
+      notify('Account created! Now set up your workspace.');
+      navigate('/onboarding', { replace: true });
       return;
     }
 
@@ -613,6 +642,7 @@ export function AuthPage() {
                         </label>
                         <input
                           id="auth-fullname"
+                          required
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="e.g. Amaka Okafor"
@@ -706,22 +736,9 @@ export function AuthPage() {
                     >
                       Continue with Google
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        startPreviewSession(true, {
-                          fullName: fullName.trim(),
-                          email: email.trim(),
-                          mode: businessMode,
-                        });
-                        navigate('/onboarding');
-                      }}
-                      className="w-full py-3 rounded-full bg-canvas hover:bg-elevated text-ink text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span>Start Brand Setup</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    <p className="text-center text-[11px] text-ink/50 pt-1">
+                      Create an account first to set up and unlock your private brand workspace.
+                    </p>
                   </div>
                 </>
               )}

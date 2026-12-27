@@ -14,6 +14,21 @@ import { LegalCentrePage } from './pages/LegalCentrePage';
 import { FounderPortalPage } from './pages/FounderPortalPage';
 import { MarketplacePage } from './pages/MarketplacePage';
 
+function RequireAccount({ children }: { children: React.ReactElement }) {
+  const { isAuthenticated, authLoading } = useWorkspace();
+  if (authLoading) return null;
+  if (!isAuthenticated) return <Navigate to="/auth?mode=signup" replace />;
+  return children;
+}
+
+function RequireWorkspace({ children }: { children: React.ReactElement }) {
+  const { isAuthenticated, hasWorkspace, authLoading } = useWorkspace();
+  if (authLoading) return null;
+  if (!isAuthenticated) return <Navigate to="/auth?mode=signup" replace />;
+  if (!hasWorkspace) return <Navigate to="/onboarding" replace />;
+  return children;
+}
+
 function AppShell() {
   const navigate = useNavigate();
   const { toast, dismissToast } = useWorkspace();
@@ -34,11 +49,46 @@ function AppShell() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
-        <Route path="/onboarding" element={<OnboardingPage />} />
-        <Route path="/dashboard" element={<DashboardPage initialTab="overview" />} />
-        <Route path="/showcase" element={<DashboardPage initialTab="studio" />} />
-        <Route path="/invoices/new" element={<DashboardPage initialTab="invoices" openNewInvoice />} />
-        <Route path="/settings" element={<DashboardPage initialTab="settings" />} />
+        <Route
+          path="/onboarding"
+          element={
+            <RequireAccount>
+              <OnboardingPage />
+            </RequireAccount>
+          }
+        />
+        <Route
+          path="/dashboard"
+          element={
+            <RequireWorkspace>
+              <DashboardPage initialTab="overview" />
+            </RequireWorkspace>
+          }
+        />
+        <Route
+          path="/showcase"
+          element={
+            <RequireWorkspace>
+              <DashboardPage initialTab="studio" />
+            </RequireWorkspace>
+          }
+        />
+        <Route
+          path="/invoices/new"
+          element={
+            <RequireWorkspace>
+              <DashboardPage initialTab="invoices" openNewInvoice />
+            </RequireWorkspace>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireWorkspace>
+              <DashboardPage initialTab="settings" />
+            </RequireWorkspace>
+          }
+        />
         <Route path="/marketplace" element={<MarketplacePage />} />
         <Route path="/store/preview" element={<PublicStorefrontPage />} />
         <Route path="/store/:slug" element={<PublicStorefrontPage />} />
