@@ -13,12 +13,21 @@ import type {
   UserRole,
   WorkspaceState,
 } from '../types/matif';
-import { DEMO_WORKSPACE } from '../data/seedData';
+import { DEMO_WORKSPACE, createDefaultPolicies } from '../data/seedData';
 import { calculateInvoiceTotals, formatMoney, slugifyBrand } from '../lib/currency';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { syncWorkspaceToMarketplace } from '../lib/marketplace';
 
 const STORAGE_KEY = 'matifhq_workspace_v2';
+const USER_STORAGE_PREFIX = 'matifhq_workspace_user_';
+const PENDING_SIGNUP_KEY = 'matifhq_pending_signup_v1';
+const DEMO_FLAG_KEY = 'matifhq_demo_session';
+
+export interface SignupDraft {
+  fullName?: string;
+  email?: string;
+  mode?: BrandProfile['mode'];
+}
 
 interface ToastState {
   id: number;
@@ -29,12 +38,17 @@ interface ToastState {
 interface WorkspaceContextValue {
   // Auth & environment state
   isSupabaseReady: boolean;
+  isAuthenticated: boolean;
+  isDemoSession: boolean;
   session: Session | null;
   authUser: User | null;
   userRole: UserRole;
   isPreviewSession: boolean;
   authLoading: boolean;
-  startPreviewSession: (fresh?: boolean) => void;
+  pendingSignup: SignupDraft | null;
+  accountEmail: string;
+  accountName: string;
+  startPreviewSession: (fresh?: boolean, userDraft?: SignupDraft) => void;
   signOutAll: () => Promise<void>;
 
   // Workspace data
@@ -55,6 +69,8 @@ interface WorkspaceContextValue {
     accountNumber: string;
     accountName: string;
     whatsapp: string;
+    email?: string;
+    location?: string;
   }) => void;
   updateBrand: (patch: Partial<BrandProfile>) => void;
   updateBrandSettings: (patch: Partial<BrandProfile['settings']>) => void;
@@ -134,11 +150,258 @@ function plusDaysIso(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function humanizeEmailPrefix(email?: string): string {
+  if (!email) return 'My Brand';
+  const raw = email.split('@')[0] || 'My Brand';
+  return raw
+    .replace(/[._-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function createFreshWorkspace(seed: {
+  ownerId: string;
+  brandName?: string;
+  email?: string;
+  mode?: BrandProfile['mode'];
+  logoUrl?: string;
+  currency?: BrandProfile['settings']['currency'];
+}): WorkspaceState {
+  const name = seed.brandName?.trim() || humanizeEmailPrefix(seed.email);
+  const slug = slugifyBrand(name || 'my-brand');
+  return {
+    brand: {
+      id: `ws_${seed.ownerId}_${Date.now()}`,
+      ownerId: seed.ownerId,
+      brandName: name,
+      slug,
+      tagline: '',
+      description: '',
+      email: seed.email?.trim() || '',
+      whatsapp: '',
+      location: '',
+      mode: seed.mode || 'Hybrid Brand',
+      logoUrl: seed.logoUrl || '',
+      accentColor: '#6255CB',
+      isPublished: true,
+      invoiceSeq: 1,
+      receiptSeq: 1,
+      settings: {
+        currency: seed.currency || 'NGN',
+        bankName: '',
+        accountNumber: '',
+        accountName: '',
+        paymentInstructions:
+          'Transfer directly to the bank details listed above and share your transfer reference so your receipt can be issued.',
+        defaultTaxRate: 0,
+        invoicePrefix: 'INV',
+        receiptPrefix: 'RCT',
+      },
+      policies: createDefaultPolicies(name),
+    },
+    studioProjects: [],
+    collections: [],
+    customers: [],
+    invoices: [],
+    receipts: [],
+    activities: [
+      {
+        id: `act_init_${Date.now()}`,
+        label: 'Account created',
+        detail: `${name} · Ready to customize`,
+        timestamp: todayIso(),
+      },
+    ],
+  };
+}
+
+function workspaceStorageKey(userId?: string | null): string {
+  return userId ? `${USER_STORAGE_PREFIX}${userId}` : STORAGE_KEY;
+}
+
+function readStoredWorkspaceForKey(key: string): WorkspaceState | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WorkspaceState;
+    if (!parsed?.brand?.brandName) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function loadInitialWorkspace(): WorkspaceState {
+  try {
+    const demoActive = localStorage.getItem(DEMO_FLAG_KEY) === '1';
+    const stored = readStoredWorkspaceForKey(STORAGE_KEY);
+    if (stored) {
+      // Only serve DEMO_WORKSPACE if the user explicitly launched Demo mode
+      if (stored.brand.id === DEMO_WORKSPACE.brand.id && !demoActive) {
+        return createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
+      }
+      return stored;
+    }
+    return demoActive
+      ? DEMO_WORKSPACE
+      : createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
+  } catch {
+    return createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' });
+  }
+}
+
+function readPendingSignup(): SignupDraft | null {
+  try {
+    const raw = localStorage.getItem(PENDING_SIGNUP_KEY);
+    return raw ? (JSON.parse(raw) as SignupDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildUserWorkspaceFromSupabaseUser(user: User): WorkspaceState {
+  const meta = (user.user_metadata || {}) as Record<string, unknown>;
+  const fullName =
+    String(meta.full_name || meta.name || '').trim() || humanizeEmailPrefix(user.email);
+  const avatar = String(meta.avatar_url || meta.picture || '').trim();
+  const modeRaw = String(meta.business_mode || 'Hybrid Brand');
+  const mode: BrandProfile['mode'] =
+    modeRaw === 'Product Vendor' || modeRaw === 'Service Provider' || modeRaw === 'Hybrid Brand'
+      ? modeRaw
+      : 'Hybrid Brand';
+  return createFreshWorkspace({
+    ownerId: user.id,
+    brandName: fullName,
+    email: user.email || '',
+    mode,
+    logoUrl: avatar,
+  });
+}
+
+async function fetchUserWorkspaceFromSupabase(user: User): Promise<WorkspaceState | null> {
+  const client = supabase;
+  if (!client) return null;
+  try {
+    const { data: brandRow } = await client
+      .from('brands')
+      .select('*, brand_settings(*), collections(*, products(*)), studio_projects(*, studio_project_media(*))')
+      .eq('owner_id', user.id)
+      .maybeSingle();
+
+    if (!brandRow) return null;
+
+    const b = brandRow as Record<string, unknown>;
+    const settingsRow = Array.isArray(b.brand_settings) ? b.brand_settings[0] : b.brand_settings;
+    const s = (settingsRow || {}) as Record<string, unknown>;
+    const brandName = String(b.brand_name || humanizeEmailPrefix(user.email));
+    const meta = (user.user_metadata || {}) as Record<string, unknown>;
+    const fallbackAvatar = String(meta.avatar_url || meta.picture || '').trim();
+
+    const brand: BrandProfile = {
+      id: String(b.id || `ws_${user.id}`),
+      ownerId: user.id,
+      brandName,
+      slug: String(b.slug || slugifyBrand(brandName)),
+      tagline: String(b.tagline || ''),
+      description: String(b.description || ''),
+      email: String(b.email || user.email || ''),
+      whatsapp: String(b.whatsapp || ''),
+      location: String(b.location || ''),
+      mode: (b.mode as BrandProfile['mode']) || 'Hybrid Brand',
+      logoUrl: String(b.logo_url || fallbackAvatar || ''),
+      accentColor: String(b.accent_color || '#6255CB'),
+      isPublished: b.is_published !== false,
+      invoiceSeq: Number(b.invoice_seq || 1),
+      receiptSeq: Number(b.receipt_seq || 1),
+      settings: {
+        currency: (s.currency as BrandProfile['settings']['currency']) || 'NGN',
+        bankName: String(s.bank_name || ''),
+        accountNumber: String(s.account_number || ''),
+        accountName: String(s.account_name || ''),
+        paymentInstructions: String(
+          s.payment_instructions ||
+            'Transfer directly to the bank details listed above and share your transfer reference so your receipt can be issued.',
+        ),
+        defaultTaxRate: Number(s.default_tax_rate || 0),
+        invoicePrefix: String(s.invoice_prefix || 'INV'),
+        receiptPrefix: String(s.receipt_prefix || 'RCT'),
+      },
+      policies: createDefaultPolicies(brandName),
+    };
+
+    const rawCols = Array.isArray(b.collections) ? b.collections : [];
+    const collections: CollectionDrop[] = rawCols.map((c: Record<string, unknown>) => ({
+      id: String(c.id || ''),
+      title: String(c.title || ''),
+      description: String(c.description || ''),
+      coverImageUrl: String(c.cover_image_url || ''),
+      isPublished: c.is_published !== false,
+      createdAt: String(c.created_at || todayIso()),
+      products: (Array.isArray(c.products) ? c.products : []).map((p: Record<string, unknown>) => ({
+        id: String(p.id || ''),
+        title: String(p.title || ''),
+        category: String(p.category || c.title || 'Products'),
+        description: String(p.description || ''),
+        price: Number(p.price || 0),
+        pricingMode: (p.pricing_mode as CollectionProduct['pricingMode']) || 'fixed',
+        imageUrl: String(p.image_url || ''),
+        inStock: p.in_stock !== false,
+      })),
+    }));
+
+    const rawProj = Array.isArray(b.studio_projects) ? b.studio_projects : [];
+    const studioProjects: StudioProject[] = rawProj.map((p: Record<string, unknown>) => ({
+      id: String(p.id || ''),
+      title: String(p.title || ''),
+      category: String(p.category || 'Services'),
+      description: String(p.description || ''),
+      startingPrice: Number(p.starting_price || 0),
+      pricingMode: (p.pricing_mode as StudioProject['pricingMode']) || 'starting_from',
+      isPublished: p.is_published !== false,
+      createdAt: String(p.created_at || todayIso()),
+      images: (Array.isArray(p.studio_project_media) ? p.studio_project_media : []).map(
+        (m: Record<string, unknown>, i: number) => ({
+          id: String(m.id || i),
+          url: String(m.url || ''),
+          caption: String(m.caption || ''),
+        }),
+      ),
+    }));
+
+    return {
+      brand,
+      collections,
+      studioProjects,
+      customers: [],
+      invoices: [],
+      receipts: [],
+      activities: [
+        {
+          id: `act_sync_${Date.now()}`,
+          label: 'Loaded your brand workspace',
+          detail: `${brandName}`,
+          timestamp: todayIso(),
+        },
+      ],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const [workspace, setWorkspace] = useState<WorkspaceState>(loadStoredWorkspace);
+  const [workspace, setWorkspace] = useState<WorkspaceState>(loadInitialWorkspace);
   const [session, setSession] = useState<Session | null>(null);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<UserRole>('user');
+  const [pendingSignup, setPendingSignup] = useState<SignupDraft | null>(readPendingSignup);
+  const [isDemoSession, setIsDemoSession] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DEMO_FLAG_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isPreviewSession, setIsPreviewSession] = useState<boolean>(() => {
     try {
       return localStorage.getItem('matifhq_preview_active') === '1';
@@ -159,6 +422,34 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const dismissToast = useCallback(() => setToast(null), []);
 
+  const hydrateForSupabaseUser = useCallback(async (user: User, isActive: () => boolean) => {
+    // 1. Check user-specific local cache first for instant load
+    const cached = readStoredWorkspaceForKey(workspaceStorageKey(user.id));
+    if (cached && isActive()) {
+      setWorkspace(cached);
+      setIsDemoSession(false);
+    }
+
+    // 2. Try cloud brand row owned strictly by this user
+    const cloud = await fetchUserWorkspaceFromSupabase(user);
+    if (!isActive()) return;
+    if (cloud) {
+      setWorkspace(cloud);
+      setIsDemoSession(false);
+    } else if (!cached) {
+      // Brand new user — initialize strictly from THEIR account info, NEVER DEMO_WORKSPACE
+      const fresh = buildUserWorkspaceFromSupabaseUser(user);
+      setWorkspace(fresh);
+      setIsDemoSession(false);
+    }
+
+    try {
+      localStorage.removeItem(DEMO_FLAG_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Sync Supabase auth session when configured
   useEffect(() => {
     const client = supabase;
@@ -168,31 +459,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
 
     let active = true;
+    const isActive = () => active;
+
     client.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       setSession(data.session);
-      setAuthUser(data.session?.user ?? null);
-      if (data.session?.user) {
-        const { data: profile } = await client
-          .from('profiles')
-          .select('role')
-          .eq('id', data.session.user.id)
-          .maybeSingle();
+      const user = data.session?.user ?? null;
+      setAuthUser(user);
+      if (user) {
+        const [{ data: profile }] = await Promise.all([
+          client.from('profiles').select('role').eq('id', user.id).maybeSingle(),
+          hydrateForSupabaseUser(user, isActive),
+        ]);
         if (active && profile?.role) setUserRole(profile.role as UserRole);
       }
-      setAuthLoading(false);
+      if (active) setAuthLoading(false);
     });
 
     const { data: listener } = client.auth.onAuthStateChange(async (_event, nextSession) => {
       setSession(nextSession);
-      setAuthUser(nextSession?.user ?? null);
-      if (nextSession?.user) {
-        const { data: profile } = await client
-          .from('profiles')
-          .select('role')
-          .eq('id', nextSession.user.id)
-          .maybeSingle();
-        setUserRole((profile?.role as UserRole) || 'user');
+      const user = nextSession?.user ?? null;
+      setAuthUser(user);
+      if (user) {
+        const [{ data: profile }] = await Promise.all([
+          client.from('profiles').select('role').eq('id', user.id).maybeSingle(),
+          hydrateForSupabaseUser(user, isActive),
+        ]);
+        if (active) setUserRole((profile?.role as UserRole) || 'user');
       } else {
         setUserRole('user');
       }
@@ -202,17 +495,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [hydrateForSupabaseUser]);
 
-  // Persist workspace safely & keep public Marketplace registry synchronized
+  // Persist workspace safely scoped to active user & keep public Marketplace registry synchronized
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
-      syncWorkspaceToMarketplace(workspace);
+      const key = workspaceStorageKey(authUser?.id);
+      localStorage.setItem(key, JSON.stringify(workspace));
+      if (authUser || isPreviewSession) {
+        syncWorkspaceToMarketplace(workspace);
+      }
     } catch {
       // Storage quota exceeded — do not crash UI
     }
-  }, [workspace]);
+  }, [workspace, authUser, isPreviewSession]);
 
   const appendActivity = (label: string, detail: string) => ({
     id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -222,15 +518,45 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   });
 
   const startPreviewSession = useCallback(
-    (fresh = false) => {
+    (fresh = false, userDraft?: SignupDraft) => {
       try {
         localStorage.setItem('matifhq_preview_active', '1');
       } catch {
         // ignore
       }
       setIsPreviewSession(true);
-      if (!fresh) {
-        setWorkspace((prev) => (prev.brand?.brandName ? prev : DEMO_WORKSPACE));
+
+      if (fresh) {
+        try {
+          localStorage.removeItem(DEMO_FLAG_KEY);
+          if (userDraft) {
+            localStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(userDraft));
+          } else {
+            localStorage.removeItem(PENDING_SIGNUP_KEY);
+          }
+        } catch {
+          // ignore
+        }
+        setIsDemoSession(false);
+        setPendingSignup(userDraft || null);
+        setWorkspace(
+          createFreshWorkspace({
+            ownerId: `user_${Date.now()}`,
+            brandName: userDraft?.fullName?.trim() || humanizeEmailPrefix(userDraft?.email),
+            email: userDraft?.email || '',
+            mode: userDraft?.mode || 'Hybrid Brand',
+          }),
+        );
+      } else {
+        try {
+          localStorage.setItem(DEMO_FLAG_KEY, '1');
+          localStorage.removeItem(PENDING_SIGNUP_KEY);
+        } catch {
+          // ignore
+        }
+        setPendingSignup(null);
+        setIsDemoSession(true);
+        setWorkspace(DEMO_WORKSPACE);
         notify('Entered interactive demo workspace');
       }
     },
@@ -238,6 +564,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetDemoWorkspace = useCallback(() => {
+    try {
+      localStorage.setItem(DEMO_FLAG_KEY, '1');
+    } catch {
+      // ignore
+    }
+    setIsDemoSession(true);
     setWorkspace(DEMO_WORKSPACE);
     notify('Demo workspace restored');
   }, [notify]);
@@ -266,13 +598,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       localStorage.removeItem('matifhq_preview_active');
+      localStorage.removeItem(DEMO_FLAG_KEY);
+      localStorage.removeItem(PENDING_SIGNUP_KEY);
     } catch {
       // ignore
     }
     setIsPreviewSession(false);
+    setIsDemoSession(false);
+    setPendingSignup(null);
     setSession(null);
     setAuthUser(null);
     setUserRole('user');
+    setWorkspace(createFreshWorkspace({ ownerId: 'guest', brandName: 'My Brand' }));
     notify('Signed out', 'neutral');
   }, [notify]);
 
@@ -289,20 +626,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       accountNumber: string;
       accountName: string;
       whatsapp: string;
+      email?: string;
+      location?: string;
     }) => {
-      const name = payload.brandName.trim() || 'New Brand Studio';
+      const name = payload.brandName.trim() || 'My Brand HQ';
       const slug = slugifyBrand(payload.slug?.trim() || name);
+      const userEmail =
+        payload.email?.trim() || authUser?.email || pendingSignup?.email || workspace.brand.email || '';
+
       setWorkspace({
         brand: {
-          id: `ws_${Date.now()}`,
-          ownerId: authUser?.id || 'preview_owner',
+          id: `ws_${authUser?.id || 'owner'}_${Date.now()}`,
+          ownerId: authUser?.id || 'local_owner',
           brandName: name,
           slug,
-          tagline: payload.description.trim() || 'Official digital headquarters on MatifHQ.',
-          description: payload.description.trim() || 'Explore our latest work, collections, and direct ordering details.',
-          email: authUser?.email || `hello@${slug}.com`,
-          whatsapp: payload.whatsapp.trim() || '2348000000000',
-          location: 'Lagos, Nigeria',
+          tagline: payload.description.trim() || '',
+          description: payload.description.trim() || '',
+          email: userEmail,
+          whatsapp: payload.whatsapp.trim(),
+          location: payload.location?.trim() || '',
           mode: payload.mode,
           logoUrl: payload.logoUrl,
           accentColor: payload.accentColor || '#6255CB',
@@ -314,12 +656,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             bankName: payload.bankName.trim(),
             accountNumber: payload.accountNumber.trim(),
             accountName: payload.accountName.trim() || name,
-            paymentInstructions: 'Transfer directly to the bank details listed above and share your transfer reference so your receipt can be issued.',
+            paymentInstructions:
+              'Transfer directly to the bank details listed above and share your transfer reference so your receipt can be issued.',
             defaultTaxRate: 0,
             invoicePrefix: 'INV',
             receiptPrefix: 'RCT',
           },
-          policies: DEMO_WORKSPACE.brand.policies,
+          policies: createDefaultPolicies(name),
         },
         studioProjects: [],
         collections: [],
@@ -330,13 +673,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       });
       try {
         localStorage.setItem('matifhq_preview_active', '1');
+        localStorage.removeItem(DEMO_FLAG_KEY);
+        localStorage.removeItem(PENDING_SIGNUP_KEY);
       } catch {
         // ignore
       }
+      setIsDemoSession(false);
+      setPendingSignup(null);
       setIsPreviewSession(true);
       notify(`${name} HQ is ready`);
     },
-    [authUser, notify],
+    [authUser, pendingSignup, workspace.brand.email, notify],
   );
 
   const updateBrand = useCallback((patch: Partial<BrandProfile>) => {
@@ -683,15 +1030,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [notify],
   );
 
+  const isAuthenticated = Boolean(authUser || isPreviewSession);
+  const accountEmail =
+    authUser?.email || pendingSignup?.email || workspace.brand.email || '';
+  const accountName =
+    String(authUser?.user_metadata?.full_name || authUser?.user_metadata?.name || '').trim() ||
+    pendingSignup?.fullName?.trim() ||
+    workspace.brand.brandName;
+
   return (
     <WorkspaceContext.Provider
       value={{
         isSupabaseReady: isSupabaseConfigured,
+        isAuthenticated,
+        isDemoSession,
         session,
         authUser,
         userRole,
         isPreviewSession,
         authLoading,
+        pendingSignup,
+        accountEmail,
+        accountName,
         startPreviewSession,
         signOutAll,
         workspace,

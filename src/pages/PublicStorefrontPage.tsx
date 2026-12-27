@@ -102,8 +102,14 @@ export function PublicStorefrontPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2FB380] text-[#151827] text-xs font-bold whitespace-nowrap"
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              <span>WhatsApp</span>
+              <span className="hidden sm:inline">WhatsApp</span>
             </a>
+            <BrandAvatar
+              name={brand.brandName}
+              logoUrl={brand.logoUrl}
+              accentColor={accent}
+              size={34}
+            />
           </div>
         </div>
       </header>

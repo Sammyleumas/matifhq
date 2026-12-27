@@ -6,7 +6,7 @@ import type {
   StudioProject,
   WorkspaceState,
 } from '../types/matif';
-import { DEMO_WORKSPACE, MATIF_IMAGES } from '../data/seedData';
+import { DEMO_WORKSPACE, MATIF_IMAGES, createDefaultPolicies } from '../data/seedData';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { formatMoney } from './currency';
 
@@ -70,7 +70,7 @@ const COMPANION_PREVIEW_BRANDS: MarketplaceBrandEntry[] = [
         invoicePrefix: 'ZUR',
         receiptPrefix: 'RCT',
       },
-      policies: DEMO_WORKSPACE.brand.policies,
+      policies: createDefaultPolicies('Zuri Atelier'),
     },
     collections: [
       {
@@ -135,7 +135,7 @@ const COMPANION_PREVIEW_BRANDS: MarketplaceBrandEntry[] = [
         invoicePrefix: 'KOL',
         receiptPrefix: 'RCT',
       },
-      policies: DEMO_WORKSPACE.brand.policies,
+      policies: createDefaultPolicies('Kolawole Studio'),
     },
     collections: [],
     studioProjects: [
@@ -289,7 +289,7 @@ export async function fetchSupabaseMarketplaceBrands(): Promise<MarketplaceBrand
           invoicePrefix: String(s.invoice_prefix || 'INV'),
           receiptPrefix: String(s.receipt_prefix || 'RCT'),
         },
-        policies: DEMO_WORKSPACE.brand.policies,
+        policies: createDefaultPolicies(String(b.brand_name || 'this business')),
       };
 
       const rawCols = Array.isArray(b.collections) ? b.collections : [];

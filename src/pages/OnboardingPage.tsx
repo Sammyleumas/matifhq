@@ -29,14 +29,21 @@ const MODES: { id: BusinessMode; subtitle: string; desc: string }[] = [
 
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const { completeOnboarding, notify } = useWorkspace();
+  const { completeOnboarding, notify, pendingSignup, authUser } = useWorkspace();
+
+  const initialMeta = (authUser?.user_metadata || {}) as Record<string, unknown>;
+  const initialMode = (pendingSignup?.mode || initialMeta.business_mode || 'Hybrid Brand') as BusinessMode;
 
   const [step, setStep] = useState(1);
-  const [mode, setMode] = useState<BusinessMode>('Hybrid Brand');
-  const [brandName, setBrandName] = useState('');
+  const [mode, setMode] = useState<BusinessMode>(initialMode);
+  const [brandName, setBrandName] = useState(pendingSignup?.fullName || '');
   const [customSlug, setCustomSlug] = useState('');
   const [description, setDescription] = useState('');
-  const [logoUrl, setLogoUrl] = useState('');
+  const [email, setEmail] = useState(authUser?.email || pendingSignup?.email || '');
+  const [location, setLocation] = useState('');
+  const [logoUrl, setLogoUrl] = useState(
+    String(initialMeta.avatar_url || initialMeta.picture || ''),
+  );
   const [accentColor, setAccentColor] = useState('#6255CB');
   const [currency, setCurrency] = useState<CurrencyCode>('NGN');
   const [bankName, setBankName] = useState('');
@@ -63,6 +70,8 @@ export function OnboardingPage() {
       brandName: brandName.trim() || 'My Brand HQ',
       slug: resolvedSlug,
       description,
+      email,
+      location,
       logoUrl,
       accentColor,
       mode,
@@ -83,7 +92,13 @@ export function OnboardingPage() {
         </Link>
         <div className="flex items-center gap-3">
           <ThemeToggle />
-          <p className="font-mono text-xs text-ink/60">Step {step} of 3</p>
+          <p className="font-mono text-xs text-ink/60 hidden sm:block">Step {step} of 3</p>
+          <BrandAvatar
+            name={brandName || email || 'My Brand'}
+            logoUrl={logoUrl}
+            accentColor={accentColor}
+            size={36}
+          />
         </div>
       </header>
 
@@ -224,6 +239,34 @@ export function OnboardingPage() {
                 <p className="font-mono text-xs text-ink/50 -mt-2">
                   Link: matifhq.com/store/{resolvedSlug}
                 </p>
+
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="ob-email" className="block text-xs font-medium text-ink/70 mb-1.5">
+                      Business email
+                    </label>
+                    <input
+                      id="ob-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="hello@yourbrand.com"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink placeholder:text-ink/35 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="ob-loc" className="block text-xs font-medium text-ink/70 mb-1.5">
+                      City / Location
+                    </label>
+                    <input
+                      id="ob-loc"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="e.g. Lagos, Nigeria"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink placeholder:text-ink/35 focus:outline-none"
+                    />
+                  </div>
+                </div>
 
                 <div>
                   <label htmlFor="ob-desc" className="block text-xs font-medium text-ink/70 mb-1.5">

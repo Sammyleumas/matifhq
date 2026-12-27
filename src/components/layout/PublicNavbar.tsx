@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
-import { BrandLogoWithWordmark } from '../brand/MatifLogoMark';
+import { BrandAvatar, BrandLogoWithWordmark } from '../brand/MatifLogoMark';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 const NAV_LINKS = [
   { label: 'Marketplace', href: '/marketplace' },
@@ -14,11 +15,13 @@ const NAV_LINKS = [
 export function PublicNavbar() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const { isAuthenticated, workspace } = useWorkspace();
+  const { brand } = workspace;
 
   return (
     <header className="sticky top-0 z-40 surface-glass">
       <div className="max-w-7xl mx-auto px-5 sm:px-8 h-[76px] flex items-center justify-between gap-8">
-        {/* Zone 1: Official MatifHQ M logo + wordmark */}
+        {/* Zone 1: Platform brand mark */}
         <Link
           to="/"
           onClick={() => setOpen(false)}
@@ -57,21 +60,41 @@ export function PublicNavbar() {
           })}
         </nav>
 
-        {/* Zone 3: Theme toggle + Sign In + primary CTA */}
+        {/* Zone 3: Theme toggle + logged-in user's own logo OR Sign In / Start Free */}
         <div className="flex items-center gap-2.5 shrink-0">
           <ThemeToggle />
-          <Link
-            to="/auth"
-            className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-sm font-medium text-ink/78 hover:text-ink transition-colors whitespace-nowrap shrink-0"
-          >
-            Sign In
-          </Link>
-          <Link
-            to="/auth?mode=signup"
-            className="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            Start Free
-          </Link>
+          {isAuthenticated ? (
+            <Link
+              to="/dashboard"
+              className="inline-flex items-center gap-2 pl-2 pr-2.5 sm:pr-3.5 py-1.5 rounded-xl bg-elevated/75 hover:bg-elevated transition-colors whitespace-nowrap shrink-0"
+              title={`Open ${brand.brandName} HQ`}
+            >
+              <span className="hidden sm:inline text-xs font-semibold text-ink max-w-[130px] truncate">
+                {brand.brandName}
+              </span>
+              <BrandAvatar
+                name={brand.brandName}
+                logoUrl={brand.logoUrl}
+                accentColor={brand.accentColor}
+                size={32}
+              />
+            </Link>
+          ) : (
+            <>
+              <Link
+                to="/auth"
+                className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-sm font-medium text-ink/78 hover:text-ink transition-colors whitespace-nowrap shrink-0"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/auth?mode=signup"
+                className="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+              >
+                Start Free
+              </Link>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -107,22 +130,38 @@ export function PublicNavbar() {
               </Link>
             ),
           )}
-          <div className="grid grid-cols-2 gap-2.5 pt-2">
+          {isAuthenticated ? (
             <Link
-              to="/auth?mode=signin"
+              to="/dashboard"
               onClick={() => setOpen(false)}
-              className="block text-center py-3 rounded-lg bg-elevated text-ink text-sm font-semibold"
+              className="flex items-center justify-between gap-3 py-3 px-4 rounded-xl bg-elevated text-ink text-sm font-semibold"
             >
-              Sign In
+              <span className="truncate">{brand.brandName} · Open HQ</span>
+              <BrandAvatar
+                name={brand.brandName}
+                logoUrl={brand.logoUrl}
+                accentColor={brand.accentColor}
+                size={30}
+              />
             </Link>
-            <Link
-              to="/auth?mode=signup"
-              onClick={() => setOpen(false)}
-              className="block text-center py-3 rounded-lg bg-violet text-on-violet text-sm font-semibold"
-            >
-              Start Free
-            </Link>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <Link
+                to="/auth?mode=signin"
+                onClick={() => setOpen(false)}
+                className="block text-center py-3 rounded-lg bg-elevated text-ink text-sm font-semibold"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/auth?mode=signup"
+                onClick={() => setOpen(false)}
+                className="block text-center py-3 rounded-lg bg-violet text-on-violet text-sm font-semibold"
+              >
+                Start Free
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </header>

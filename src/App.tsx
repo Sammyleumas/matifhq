@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { ThemeProvider } from './context/ThemeContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { ToastHost } from './components/ui/StatusText';
+import { Preloader } from './components/ui/Preloader';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -56,6 +57,9 @@ function AppShell() {
 }
 
 export default function App() {
+  const [showPreloader, setShowPreloader] = useState(true);
+  const handlePreloaderComplete = useCallback(() => setShowPreloader(false), []);
+
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
@@ -63,6 +67,9 @@ export default function App() {
           <BrowserRouter>
             <AppShell />
           </BrowserRouter>
+          <AnimatePresence>
+            {showPreloader && <Preloader onComplete={handlePreloaderComplete} />}
+          </AnimatePresence>
         </WorkspaceProvider>
       </ThemeProvider>
     </MotionConfig>

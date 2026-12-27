@@ -226,7 +226,11 @@ export function AuthPage() {
         setErrorMsg('Invalid verification code. Tap the preview inbox banner above to auto-fill.');
         return;
       }
-      startPreviewSession(true);
+      startPreviewSession(true, {
+        fullName: fullName.trim(),
+        email: email.trim(),
+        mode: businessMode,
+      });
       notify('Email verified! Complete your Brand HQ setup.');
       navigate('/onboarding');
       return;
@@ -717,7 +721,11 @@ export function AuthPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          startPreviewSession(true);
+                          startPreviewSession(true, {
+                            fullName: fullName.trim(),
+                            email: email.trim(),
+                            mode: businessMode,
+                          });
                           navigate('/onboarding');
                         }}
                         className="py-2.5 rounded-full bg-canvas hover:bg-elevated text-ink text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"

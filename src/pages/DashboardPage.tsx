@@ -24,7 +24,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { MatifLogoMark, BrandAvatar } from '../components/brand/MatifLogoMark';
+import { BrandAvatar } from '../components/brand/MatifLogoMark';
 import { SafeImage } from '../components/ui/SafeImage';
 import { InvoiceStatusLabel } from '../components/ui/StatusText';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
@@ -89,7 +89,9 @@ export function DashboardPage({
   const {
     workspace,
     isSupabaseReady,
+    isDemoSession,
     authUser,
+    accountEmail,
     signOutAll,
     clearWorkspace,
     resetDemoWorkspace,
@@ -115,6 +117,7 @@ export function DashboardPage({
   const navigate = useNavigate();
   const [active, setActive] = useState<DashModule>(initialTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Modals state
@@ -275,10 +278,15 @@ export function DashboardPage({
     <div className="min-h-screen bg-canvas text-ink flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-sidebar sticky top-0 h-screen">
-        <div className="h-[72px] px-6 flex items-center gap-2.5">
-          <Link to="/" className="inline-flex items-center gap-2.5">
-            <MatifLogoMark size={28} />
-            <span className="text-base font-bold tracking-tight">MatifHQ</span>
+        <div className="h-[72px] px-5 flex items-center gap-2.5">
+          <Link to={`/store/${brand.slug}`} className="inline-flex items-center gap-2.5 min-w-0">
+            <BrandAvatar
+              name={brand.brandName}
+              logoUrl={brand.logoUrl}
+              accentColor={brand.accentColor}
+              size={32}
+            />
+            <span className="text-sm font-bold tracking-tight truncate">{brand.brandName}</span>
           </Link>
         </div>
 
@@ -313,7 +321,9 @@ export function DashboardPage({
             />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-ink truncate">{brand.brandName}</p>
-              <p className="text-[11px] text-ink/48 truncate">{brand.mode}</p>
+              <p className="text-[11px] text-ink/48 truncate">
+                {accountEmail || brand.email || brand.mode}
+              </p>
             </div>
           </div>
           <button
@@ -327,6 +337,7 @@ export function DashboardPage({
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign out</span>
           </button>
+          <p className="px-3 text-[10px] text-ink/38">Powered by MatifHQ</p>
         </div>
       </aside>
 
@@ -335,10 +346,15 @@ export function DashboardPage({
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-backdrop" onClick={() => setSidebarOpen(false)} />
           <div className="relative z-10 w-72 max-w-[82vw] bg-sidebar flex flex-col">
-            <div className="h-[68px] px-5 flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 font-bold">
-                <MatifLogoMark size={26} />
-                MatifHQ
+            <div className="h-[68px] px-5 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-bold min-w-0">
+                <BrandAvatar
+                  name={brand.brandName}
+                  logoUrl={brand.logoUrl}
+                  accentColor={brand.accentColor}
+                  size={28}
+                />
+                <span className="truncate">{brand.brandName}</span>
               </span>
               <button type="button" onClick={() => setSidebarOpen(false)} className="p-1.5">
                 <X className="w-5 h-5" />
@@ -383,12 +399,9 @@ export function DashboardPage({
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="lg:hidden shrink-0">
-              <MatifLogoMark size={28} />
-            </div>
             <div className="min-w-0">
               <p className="text-xs text-ink/50 truncate">
-                Hi, {brand.brandName}
+                {brand.brandName}
               </p>
               <h1 className="text-base sm:text-lg font-bold text-ink truncate">
                 {currentNavLabel}
@@ -398,15 +411,6 @@ export function DashboardPage({
 
           <div className="flex items-center gap-2 shrink-0">
             <ThemeToggle />
-            <button
-              type="button"
-              onClick={() => setActive('settings')}
-              className="p-2 rounded-lg bg-elevated/75 hover:bg-elevated text-ink"
-              aria-label="Brand settings"
-              title="Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
             <Link
               to={`/store/${brand.slug}`}
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-elevated/75 hover:bg-elevated text-xs font-semibold text-ink whitespace-nowrap"
@@ -420,19 +424,107 @@ export function DashboardPage({
                 setInvoicePrefill(undefined);
                 setShowInvoiceModal(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-xs font-semibold whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet hover:bg-violet-hover text-on-violet text-xs font-semibold whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New {terms.invoiceShort}</span>
             </button>
+
+            {/* Logged-in user's own brand logo at top right corner */}
+            <div className="relative pl-1">
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((v) => !v)}
+                aria-label={`${brand.brandName} account menu`}
+                title={brand.brandName}
+                className="inline-flex items-center justify-center rounded-xl transition-transform hover:scale-105 focus:outline-none"
+              >
+                <BrandAvatar
+                  name={brand.brandName}
+                  logoUrl={brand.logoUrl}
+                  accentColor={brand.accentColor}
+                  size={38}
+                />
+              </button>
+
+              {userMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setUserMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2.5 w-64 rounded-2xl bg-surface shadow-[0_18px_50px_-14px_rgba(21,24,39,0.28)] dark:shadow-[0_18px_50px_-14px_rgba(0,0,0,0.7)] p-4 z-50 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <BrandAvatar
+                        name={brand.brandName}
+                        logoUrl={brand.logoUrl}
+                        accentColor={brand.accentColor}
+                        size={42}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-ink truncate">{brand.brandName}</p>
+                        <p className="text-[11px] text-ink/55 truncate">
+                          {accountEmail || brand.email || 'Add email in settings'}
+                        </p>
+                        <p className="text-[10px] font-semibold text-accent mt-0.5">{brand.mode}</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setActive('settings');
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-ink/80 hover:text-ink hover:bg-canvas transition-colors"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        <span>Brand Settings &amp; Logo</span>
+                      </button>
+                      <Link
+                        to={`/store/${brand.slug}`}
+                        onClick={() => setUserMenuOpen(false)}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-ink/80 hover:text-ink hover:bg-canvas transition-colors"
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        <span>View My Storefront</span>
+                      </Link>
+                      <Link
+                        to="/marketplace"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-ink/80 hover:text-ink hover:bg-canvas transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Browse Marketplace</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setUserMenuOpen(false);
+                          await signOutAll();
+                          navigate('/');
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-danger hover:bg-danger/10 transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign out</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
-        {/* Preview Notice when Supabase is not configured */}
-        {!isSupabaseReady && !authUser && (
+        {/* Demo / Preview Notice */}
+        {(isDemoSession || (!isSupabaseReady && !authUser)) && (
           <div className="px-5 sm:px-8 py-2.5 bg-surface text-xs text-ink/68 flex flex-wrap items-center justify-between gap-2">
             <span>
-              Interactive preview mode · changes save locally in this browser. Connect Supabase env vars for cloud sync & live Google OAuth.
+              {isDemoSession
+                ? 'Viewing sample demo workspace · edit in Brand Settings or reset to your own brand anytime.'
+                : 'Your workspace saves locally in this browser. Connect Supabase env vars for cloud sync & live Google OAuth.'}
             </span>
             <button
               type="button"
@@ -1333,7 +1425,27 @@ export function DashboardPage({
                     <input
                       value={brand.whatsapp}
                       onChange={(e) => updateBrand({ whatsapp: e.target.value })}
+                      placeholder="2348012345678"
                       className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm font-mono text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ink/65 mb-1">Business email</label>
+                    <input
+                      type="email"
+                      value={brand.email}
+                      onChange={(e) => updateBrand({ email: e.target.value })}
+                      placeholder="hello@yourbrand.com"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ink/65 mb-1">City / Location</label>
+                    <input
+                      value={brand.location}
+                      onChange={(e) => updateBrand({ location: e.target.value })}
+                      placeholder="e.g. Lagos, Nigeria"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-canvas text-sm text-ink"
                     />
                   </div>
                 </div>
